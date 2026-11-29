@@ -1,3 +1,4 @@
+import hashlib
 import sys
 from pathlib import Path
 
@@ -74,6 +75,10 @@ def main():
     b[b_cols].to_csv(config.SPLITS_DIR / "brset_splits.csv", index=False)
     m[["image_id", "patient_id", "split"]].to_csv(config.SPLITS_DIR / "mbrset_splits.csv", index=False)
     print(f"Saved splits to {config.SPLITS_DIR} (ignored by git).")
+    digest = hashlib.sha256()
+    for f in ("brset_splits.csv", "mbrset_splits.csv"):
+        digest.update((config.SPLITS_DIR / f).read_bytes().replace(b"\r\n", b"\n"))
+    print(f"Splits fingerprint: {digest.hexdigest()[:12]}")
 
 if __name__ == "__main__":
     main()

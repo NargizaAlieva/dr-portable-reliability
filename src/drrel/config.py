@@ -11,8 +11,11 @@ MBRSET_DIR = DATA_ROOT / "raw" / "mBRSET"
 MBRSET_LABELS = MBRSET_DIR / "labels_mbrset.csv"
 MBRSET_IMAGES = MBRSET_DIR / "images"
 
-OUTPUT_DIR = Path(__file__).resolve().parents[2] / "outputs"
+PROCESSED_DIR = Path(os.environ.get("DRREL_PROCESSED", DATA_ROOT / "processed"))
+
+OUTPUT_DIR = Path(os.environ.get("DRREL_OUTPUT", Path(__file__).resolve().parents[2] / "outputs"))
 SPLITS_DIR = OUTPUT_DIR / "splits"
+RUNS_DIR = OUTPUT_DIR / "runs"
 
 BRSET_COLS = {
     "image_id": "image_id",
@@ -40,3 +43,25 @@ SPLIT_SEED = 2026
 BRSET_FRACTIONS = {"train": 0.70, "val": 0.15, "test": 0.15}
 RQ2_SUBSET_FRACTIONS = (0.10, 0.25, 0.50)
 MBRSET_POOL_FRACTION = 0.50
+
+IMAGE_SIZE = 224
+FOV_THRESHOLD = 15
+FOV_MIN_FRACTION = 0.02
+MASK_RADIUS = 0.92
+MASK_BAND = 0.76
+JPEG_QUALITY = 95
+MEAN = (0.485, 0.456, 0.406)
+STD = (0.229, 0.224, 0.225)
+
+MODELS = {
+    "resnet50": {"timm": "resnet50.tv_in1k", "lr": 1e-4, "batch_size": 32},
+    "vit_b16": {"timm": "vit_base_patch16_224.augreg2_in21k_ft_in1k", "lr": 3e-5, "batch_size": 32},
+    "retfound": {"timm": "vit_large_patch16_224", "lr": 1e-4, "batch_size": 16},
+}
+RETFOUND_TRAINABLE_BLOCKS = 4
+
+WEIGHT_DECAY = 0.05
+MAX_EPOCHS = 30
+PATIENCE = 5
+SEEDS_FULL = (0, 1, 2, 3, 4)
+SEEDS_SUBSET = (0, 1, 2)
