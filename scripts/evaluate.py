@@ -61,14 +61,16 @@ def main():
     print(f"Graded images: BRSET val {len(val)}, BRSET test {len(btest)}, mBRSET pool {len(pool)}, mBRSET test {len(mtest)}")
     print(f"Threshold from BRSET validation: logit {source.t_logit:.3f}, calibrated probability {source.t_prob:.3f}, prevalence {source.prior:.3f}")
 
-    tables = []
+    tables, fixed = [], []
     for name, d in [("BRSET val", val), ("BRSET test", btest), ("mBRSET test", mtest)]:
         d = with_decisions(d, "fixed", source)
+        fixed.append(d[["dataset", "image_id", "patient_id", "icdr", "referable", "stdr", "quality_ok", "score", "prob", "decision"]].assign(set=name))
         for level in ("image", "patient"):
             t = bootstrap(d, evaluate, n_boot=a.boot, seed=a.seed, level=level)
             tables.append(t.assign(set=name, level=level))
     transfer = pd.concat(tables, ignore_index=True)
     transfer.to_csv(out / "transfer.csv", index=False)
+    pd.concat(fixed, ignore_index=True).to_csv(out / "predictions_fixed.csv", index=False)
     show = transfer[transfer["metric"].isin(["n", "n_pos", "se", "sp", "mr_stdr", "ece", "auc"])].copy()
     show["text"] = [f"{v:.0f}" if m in ("n", "n_pos") else f"{v:.3f} ({lo:.3f}-{hi:.3f})"
                     for m, v, lo, hi in zip(show["metric"], show["value"], show["ci_low"], show["ci_high"])]
