@@ -1,4 +1,5 @@
 import json
+import os
 import platform
 import random
 import time
@@ -53,8 +54,24 @@ def small_sample(df, n, seed):
     parts = [g.sample(min(len(g), n // 2), random_state=seed) for _, g in df.groupby("referable")]
     return pd.concat(parts)
 
+def save_checkpoint(path, state):
+    tmp = path.with_suffix(".tmp")
+    torch.save(state, tmp)
+    os.replace(tmp, path)
+
+def rng_state():
+    return {"torch": torch.get_rng_state(), "numpy": np.random.get_state(), "python": random.getstate(),
+            "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []}
+
+def set_rng_state(s):
+    torch.set_rng_state(s["torch"])
+    np.random.set_state(s["numpy"])
+    random.setstate(s["python"])
+    if s["cuda"] and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(s["cuda"])
+
 def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=None,
-        full_finetune=False, pretrained=True, limit=None, device=None):
+        full_finetune=False, pretrained=True, limit=None, device=None, restart=False):
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     spec = config.MODELS[model_name]
     set_seed(seed)
@@ -85,8 +102,31 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     print(f"{out_dir.name}: {len(train_df)} training images ({int(n_pos)} referable), "
           f"{len(val_df)} validation images, {trainable:,} of {total:,} parameters trained, device={device}")
 
-    best_auc, bad_epochs, history = -1.0, 0, []
-    for epoch in range(1, (epochs or config.MAX_EPOCHS) + 1):
+    max_epochs = epochs or config.MAX_EPOCHS
+    setting = {"model": model_name, "seed": seed, "subset": subset, "full_finetune": full_finetune,
+               "pretrained": pretrained, "limit": limit, "lr": spec["lr"], "batch_size": spec["batch_size"],
+               "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df)}
+    ckpt_path = out_dir / "last.pt"
+    best_auc, bad_epochs, history, start_epoch, done, resumed = -1.0, 0, [], 1, False, []
+    if ckpt_path.exists() and restart:
+        ckpt_path.unlink()
+    if ckpt_path.exists():
+        ck = torch.load(ckpt_path, map_location=device, weights_only=False)
+        if ck["setting"] != setting:
+            raise ValueError(f"{ckpt_path} was saved with other settings. Use --restart to start this run again.")
+        model.load_state_dict(ck["model"])
+        optimizer.load_state_dict(ck["optimizer"])
+        scaler.load_state_dict(ck["scaler"])
+        train_loader.generator.set_state(ck["generator"])
+        set_rng_state(ck["rng"])
+        best_auc, bad_epochs, history, done = ck["best_auc"], ck["bad_epochs"], ck["history"], ck["done"]
+        start_epoch = ck["epoch"] + 1
+        resumed = ck.get("resumed", []) + [ck["epoch"]]
+        print(f"  resuming after epoch {ck['epoch']} (best validation AUC so far {best_auc:.4f})")
+
+    for epoch in range(start_epoch, max_epochs + 1):
+        if done:
+            break
         model.train()
         start, loss_sum, n_seen = time.time(), 0.0, 0
         for x, y, _ in train_loader:
@@ -107,12 +147,17 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
         if np.isnan(val_auc) or val_auc > best_auc:
             best_auc, bad_epochs = val_auc, 0
-            torch.save(model.state_dict(), out_dir / "model.pt")
+            save_checkpoint(out_dir / "model.pt", model.state_dict())
         else:
             bad_epochs += 1
-            if bad_epochs >= config.PATIENCE:
-                print(f"  early stopping after epoch {epoch}")
-                break
+        done = bad_epochs >= config.PATIENCE or epoch == max_epochs
+        save_checkpoint(ckpt_path, {
+            "setting": setting, "epoch": epoch, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+            "scaler": scaler.state_dict(), "generator": train_loader.generator.get_state(), "rng": rng_state(),
+            "best_auc": best_auc, "bad_epochs": bad_epochs, "history": history, "done": done, "resumed": resumed,
+        })
+        if bad_epochs >= config.PATIENCE:
+            print(f"  early stopping after epoch {epoch}")
 
     pd.DataFrame(history).to_csv(out_dir / "history.csv", index=False)
     model.load_state_dict(torch.load(out_dir / "model.pt", map_location=device))
@@ -126,9 +171,10 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
         "lr": spec["lr"], "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
         "pos_weight": n_neg / n_pos, "n_train": len(train_df), "n_val": len(val_df),
-        "epochs_run": len(history), "best_val_auc": best_auc, "trainable_params": trainable,
+        "epochs_run": len(history), "resumed_after_epochs": resumed, "best_val_auc": best_auc, "trainable_params": trainable,
         "torch": torch.__version__, "timm_version": timm.__version__, "python": platform.python_version(),
     }
     (out_dir / "run.json").write_text(json.dumps(info, indent=2))
+    ckpt_path.unlink(missing_ok=True)
     print(f"  best validation AUC {best_auc:.4f}; saved model, predictions and run.json to {out_dir}")
     return out_dir
