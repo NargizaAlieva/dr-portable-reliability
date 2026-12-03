@@ -7,11 +7,11 @@ from . import config
 
 RETFOUND_NEW_KEYS = {"head.weight", "head.bias", "fc_norm.weight", "fc_norm.bias"}
 
-def build_model(name: str, retfound_weights=None, full_finetune: bool = False, pretrained: bool = True):
+def build_model(name: str, retfound_weights=None, full_finetune: bool = False, pretrained: bool = True, num_outputs: int = 1):
     spec = config.MODELS[name]
     if name != "retfound":
-        return timm.create_model(spec["timm"], pretrained=pretrained, num_classes=1)
-    model = timm.create_model(spec["timm"], pretrained=False, num_classes=1, global_pool="avg")
+        return timm.create_model(spec["timm"], pretrained=pretrained, num_classes=num_outputs)
+    model = timm.create_model(spec["timm"], pretrained=False, num_classes=num_outputs, global_pool="avg")
     if retfound_weights:
         load_retfound(model, retfound_weights)
     elif pretrained:

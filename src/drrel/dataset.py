@@ -8,6 +8,7 @@ from . import config, labels
 from .preprocess import processed_path
 
 SUBSET_COLS = [f"subset_{int(f * 100)}" for f in config.RQ2_SUBSET_FRACTIONS]
+QUALITY_TARGETS = ("bad_focus", "bad_illumination", "bad_field", "bad_artifacts")
 
 def image_table(processed_root=None) -> pd.DataFrame:
     b = labels.load_brset()
@@ -21,6 +22,9 @@ def image_table(processed_root=None) -> pd.DataFrame:
     df = pd.concat([b, m], ignore_index=True)
     if df["split"].isna().any():
         raise ValueError("Some images have no split. Run scripts/make_splits.py first.")
+    for target, ok in zip(QUALITY_TARGETS, ("focus_ok", "illumination_ok", "field_ok", "artifacts_ok")):
+        df[target] = 1.0 - df[ok].astype(float)
+    df["bad_quality"] = 1.0 - df["quality_ok"].astype(float)
     df["path"] = [processed_path(d, i, processed_root) for d, i in zip(df["dataset"], df["image_id"])]
     return df
 
@@ -33,26 +37,29 @@ def training_images(df: pd.DataFrame, subset: int = 100) -> pd.DataFrame:
 def validation_images(df: pd.DataFrame) -> pd.DataFrame:
     return df[(df["dataset"] == "BRSET") & (df["split"] == "val") & df["graded"]]
 
+def quality_images(df: pd.DataFrame, split: str) -> pd.DataFrame:
+    d = df[(df["dataset"] == "BRSET") & (df["split"] == split)]
+    return d[d[list(QUALITY_TARGETS)].notna().all(axis=1)]
+
 def prediction_images(df: pd.DataFrame) -> pd.DataFrame:
     brset_eval = (df["dataset"] == "BRSET") & df["split"].isin(["val", "test"])
     return df[brset_eval | (df["dataset"] == "mBRSET")]
 
-def build_transform(train: bool):
+def build_transform(train: bool, color: bool = True):
     steps = []
     if train:
-        steps += [
-            T.RandomHorizontalFlip(),
-            T.RandomRotation(10),
-            T.ColorJitter(brightness=0.1, contrast=0.1),
-        ]
+        steps += [T.RandomHorizontalFlip(), T.RandomRotation(10)]
+        if color:
+            steps.append(T.ColorJitter(brightness=0.1, contrast=0.1))
     steps += [T.ToTensor(), T.Normalize(config.MEAN, config.STD)]
     return T.Compose(steps)
 
 class FundusDataset(Dataset):
-    def __init__(self, df: pd.DataFrame, train: bool = False):
+    def __init__(self, df: pd.DataFrame, train: bool = False, targets=("referable",), color: bool = True):
         self.paths = [str(p) for p in df["path"]]
-        self.targets = df["referable"].fillna(-1).astype("float32").tolist()
-        self.transform = build_transform(train)
+        self.targets = torch.tensor(df[list(targets)].fillna(-1).to_numpy(dtype="float32"))
+        self.single = len(targets) == 1
+        self.transform = build_transform(train, color)
 
     def __len__(self):
         return len(self.paths)
@@ -60,4 +67,5 @@ class FundusDataset(Dataset):
     def __getitem__(self, i):
         with Image.open(self.paths[i]) as img:
             x = self.transform(img.convert("RGB"))
-        return x, torch.tensor(self.targets[i]), i
+        y = self.targets[i, 0] if self.single else self.targets[i]
+        return x, y, i
