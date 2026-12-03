@@ -42,3 +42,15 @@ def count_parameters(model) -> tuple:
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     return total, trainable
+
+def trainable_state(model) -> dict:
+    params = dict(model.named_parameters())
+    frozen = {n for n, p in params.items() if not p.requires_grad}
+    return {k: v for k, v in model.state_dict().items() if k not in frozen}
+
+def load_trainable_state(model, state):
+    missing, unexpected = model.load_state_dict(state, strict=False)
+    frozen = {n for n, p in model.named_parameters() if not p.requires_grad}
+    wrong = set(missing) - frozen
+    if wrong or unexpected:
+        raise RuntimeError(f"Saved weights do not match the model: missing {sorted(wrong)[:5]}, unexpected {sorted(unexpected)[:5]}")

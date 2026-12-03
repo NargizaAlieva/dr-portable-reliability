@@ -21,11 +21,12 @@ def main():
     p.add_argument("--device", default=None)
     p.add_argument("--restart", action="store_true")
     p.add_argument("--task", choices=["dr", "quality"], default="dr")
+    p.add_argument("--keep-weights", action="store_true")
     a = p.parse_args()
     for seed in a.seeds:
         run(a.model, seed, subset=a.subset, epochs=a.epochs, workers=a.workers,
             retfound_weights=a.retfound_weights, full_finetune=a.full_finetune,
-            pretrained=not a.no_pretrained, limit=a.limit, device=a.device, restart=a.restart, task=a.task)
+            pretrained=not a.no_pretrained, limit=a.limit, device=a.device, restart=a.restart, task=a.task, keep_weights=a.keep_weights)
 
 if __name__ == "__main__":
     main()

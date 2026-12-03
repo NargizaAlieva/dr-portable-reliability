@@ -14,7 +14,7 @@ from torch.utils.data import DataLoader
 
 from . import config
 from .dataset import QUALITY_TARGETS, FundusDataset, image_table, prediction_images, quality_images, training_images, validation_images
-from .models import build_model, count_parameters
+from .models import build_model, count_parameters, load_trainable_state, trainable_state
 
 def set_seed(seed: int):
     random.seed(seed)
@@ -72,7 +72,7 @@ def set_rng_state(s):
         torch.cuda.set_rng_state_all(s["cuda"])
 
 def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=None,
-        full_finetune=False, pretrained=True, limit=None, device=None, restart=False, task="dr"):
+        full_finetune=False, pretrained=True, limit=None, device=None, restart=False, task="dr", keep_weights=False):
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     spec = config.MODELS[model_name]
     set_seed(seed)
@@ -92,6 +92,14 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
     out_dir = config.RUNS_DIR / run_name(model_name, subset, seed, full_finetune, task)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if (out_dir / "run.json").exists() and not restart:
+        info = json.loads((out_dir / "run.json").read_text())
+        if info.get("limit") != limit:
+            raise ValueError(f"{out_dir} holds a finished run with other settings. Use --restart to train it again.")
+        (out_dir / "last.pt").unlink(missing_ok=True)
+        print(f"{out_dir.name}: already finished (best validation AUC {info['best_val_auc']:.4f}), skipped. "
+              f"Use --restart to train it again.")
+        return out_dir
 
     model = build_model(model_name, retfound_weights, full_finetune, pretrained, len(targets)).to(device)
     n_pos = train_df[list(targets)].sum().to_numpy(dtype=float)
@@ -120,7 +128,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         ck = torch.load(ckpt_path, map_location=device, weights_only=False)
         if ck["setting"] != setting:
             raise ValueError(f"{ckpt_path} was saved with other settings. Use --restart to start this run again.")
-        model.load_state_dict(ck["model"])
+        load_trainable_state(model, ck["model"])
         optimizer.load_state_dict(ck["optimizer"])
         scaler.load_state_dict(ck["scaler"])
         train_loader.generator.set_state(ck["generator"])
@@ -154,12 +162,12 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
         if np.isnan(val_auc) or val_auc > best_auc:
             best_auc, bad_epochs = val_auc, 0
-            save_checkpoint(out_dir / "model.pt", model.state_dict())
+            save_checkpoint(out_dir / "model.pt", trainable_state(model))
         else:
             bad_epochs += 1
         done = bad_epochs >= config.PATIENCE or epoch == max_epochs
         save_checkpoint(ckpt_path, {
-            "setting": setting, "epoch": epoch, "model": model.state_dict(), "optimizer": optimizer.state_dict(),
+            "setting": setting, "epoch": epoch, "model": trainable_state(model), "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(), "generator": train_loader.generator.get_state(), "rng": rng_state(),
             "best_auc": best_auc, "bad_epochs": bad_epochs, "history": history, "done": done, "resumed": resumed,
         })
@@ -167,7 +175,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
             print(f"  early stopping after epoch {epoch}")
 
     pd.DataFrame(history).to_csv(out_dir / "history.csv", index=False)
-    model.load_state_dict(torch.load(out_dir / "model.pt", map_location=device))
+    load_trainable_state(model, torch.load(out_dir / "model.pt", map_location=device))
     logits = predict(model, make_loader(pred_df, False, spec["batch_size"], seed, workers, targets, color), device)
     preds = pred_df[["dataset", "image_id", "patient_id", "split"]].copy()
     if logits.ndim == 1:
@@ -183,10 +191,12 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
         "lr": spec["lr"], "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
         "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(), "n_train": len(train_df), "n_val": len(val_df),
-        "epochs_run": len(history), "resumed_after_epochs": resumed, "best_val_auc": best_auc, "trainable_params": trainable,
+        "epochs_run": len(history), "resumed_after_epochs": resumed, "weights_kept": subset == 100 or keep_weights, "best_val_auc": best_auc, "trainable_params": trainable,
         "torch": torch.__version__, "timm_version": timm.__version__, "python": platform.python_version(),
     }
     (out_dir / "run.json").write_text(json.dumps(info, indent=2))
     ckpt_path.unlink(missing_ok=True)
+    if subset != 100 and not keep_weights:
+        (out_dir / "model.pt").unlink(missing_ok=True)
     print(f"  best validation AUC {best_auc:.4f}; saved model, predictions and run.json to {out_dir}")
     return out_dir
