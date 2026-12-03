@@ -1,3 +1,5 @@
+import argparse
+
 import timm
 import torch
 
@@ -19,7 +21,8 @@ def build_model(name: str, retfound_weights=None, full_finetune: bool = False, p
     return model
 
 def load_retfound(model, path):
-    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    with torch.serialization.safe_globals([argparse.Namespace]):
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     state = checkpoint.get("model", checkpoint)
     state = {k: v for k, v in state.items() if not k.startswith(("head.", "decoder", "mask_token"))}
     missing, unexpected = model.load_state_dict(state, strict=False)
