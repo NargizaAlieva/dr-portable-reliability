@@ -63,7 +63,7 @@ def transfer_figure(ev, out, tag):
         for j, (level, marker) in enumerate([("image", "o"), ("patient", "s")]):
             d = t[(t["metric"] == m) & (t["level"] == level)].set_index("set").reindex(list(SETS))
             x = np.arange(len(SETS)) + (j - 0.5) * 0.22
-            ax.errorbar(x, d["value"], yerr=[d["value"] - d["ci_low"], d["ci_high"] - d["value"]], fmt=marker,
+            ax.errorbar(x, d["value"], yerr=[(d["value"] - d["ci_low"]).clip(lower=0), (d["ci_high"] - d["value"]).clip(lower=0)], fmt=marker,
                         color=[BLUE, ORANGE][j], ecolor=[BLUE, ORANGE][j], elinewidth=1.2, capsize=0,
                         markersize=5, markeredgecolor="white", markeredgewidth=0.8,
                         label=f"{level.capitalize()} level")
