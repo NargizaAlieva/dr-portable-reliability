@@ -75,6 +75,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         full_finetune=False, pretrained=True, limit=None, device=None, restart=False, task="dr", keep_weights=False):
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     spec = config.MODELS[model_name]
+    lr = spec.get("lr_full", spec["lr"]) if full_finetune else spec["lr"]
     set_seed(seed)
 
     df = image_table()
@@ -107,7 +108,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     pos_weight = torch.tensor(n_neg / np.maximum(n_pos, 1), dtype=torch.float32, device=device)
     criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight if len(targets) > 1 else pos_weight[0])
     params = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(params, lr=spec["lr"], weight_decay=config.WEIGHT_DECAY)
+    optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=config.WEIGHT_DECAY)
     scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
 
     train_loader = make_loader(train_df, True, spec["batch_size"], seed, workers, targets, color)
@@ -118,7 +119,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
     max_epochs = epochs or config.MAX_EPOCHS
     setting = {"task": task, "model": model_name, "seed": seed, "subset": subset, "full_finetune": full_finetune,
-               "pretrained": pretrained, "limit": limit, "lr": spec["lr"], "batch_size": spec["batch_size"],
+               "pretrained": pretrained, "limit": limit, "lr": lr, "batch_size": spec["batch_size"],
                "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df)}
     ckpt_path = out_dir / "last.pt"
     best_auc, bad_epochs, history, start_epoch, done, resumed = -1.0, 0, [], 1, False, []
@@ -189,7 +190,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     info = {
         "task": task, "targets": list(targets), "model": model_name, "timm": spec["timm"], "seed": seed, "subset": subset,
         "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
-        "lr": spec["lr"], "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
+        "lr": lr, "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
         "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(), "n_train": len(train_df), "n_val": len(val_df),
         "epochs_run": len(history), "resumed_after_epochs": resumed, "weights_kept": subset == 100 or keep_weights, "best_val_auc": best_auc, "trainable_params": trainable,
         "torch": torch.__version__, "timm_version": timm.__version__, "python": platform.python_version(),
