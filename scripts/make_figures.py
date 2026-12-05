@@ -35,6 +35,11 @@ REJECT_STYLE = {
 }
 MODEL_NAMES = {"resnet50": "ResNet-50", "vit_b16": "ViT-B/16", "retfound": "RETFound", "retfound_full": "RETFound (full)"}
 MODEL_COLORS = {"resnet50": BLUE, "vit_b16": ORANGE, "retfound": AQUA, "retfound_full": MAGENTA}
+MODEL_MARKERS = {"resnet50": "o", "vit_b16": "s", "retfound": "^", "retfound_full": "D"}
+MODEL_ORDER = list(MODEL_NAMES)
+
+def model_key(name):
+    return name.split("+")[0].split("_n")[0]
 SETS = {"BRSET test": BLUE, "mBRSET test": ORANGE}
 
 def style():
@@ -144,24 +149,29 @@ def compare_figure(evs, names, out, method_list=("threshold", "platt", "temperat
         s = pd.read_csv(ev / "recalibration_summary.csv")
         frames.append(s[np.isclose(s["selection_target"], config.RECAL_SELECTION_TARGET)].assign(model=name))
     s = pd.concat(frames)
-    fig, axes = plt.subplots(1, len(method_list), figsize=(7.2, 2.8), sharey=True)
-    for ax, method in zip(np.atleast_1d(axes), method_list):
+    fig, axes = plt.subplots(2, len(method_list), figsize=(7.2, 4.6), sharey="row", sharex=True)
+    axes = np.atleast_2d(axes)
+    for col, method in enumerate(method_list):
         for i, name in enumerate(names):
             d = s[(s["model"] == name) & (s["method"] == method)].sort_values("size")
-            color = MODEL_COLORS.get(name.split("+")[0].split("_n")[0], [BLUE, ORANGE, AQUA, YELLOW, MAGENTA][i % 5])
-            ax.plot(d["size"], d["S"], color=color, marker=MARKERS[i % 5], markeredgecolor="white",
-                    markeredgewidth=0.8, label=MODEL_NAMES.get(name.split("+")[0].split("_n")[0], name))
-        ax.set_xscale("log")
+            key = model_key(name)
+            style_kw = dict(color=MODEL_COLORS.get(key, [BLUE, ORANGE, AQUA, YELLOW, MAGENTA][i % 5]),
+                            marker=MODEL_MARKERS.get(key, MARKERS[i % 5]), markeredgecolor="white", markeredgewidth=0.8)
+            axes[0, col].plot(d["size"], d["S"], label=MODEL_NAMES.get(key, name), **style_kw)
+            axes[1, col].plot(d["size"], d["sp_median"], **style_kw)
+        axes[0, col].set_title(METHOD_STYLE[method][0].replace(" + ", " +" + chr(10)).replace(" (", chr(10) + "("), fontsize=8.5)
+        axes[1, col].set_xscale("log")
         ticks = sorted(s["size"].unique())
-        ax.set_xticks(ticks, [str(v) for v in ticks])
-        ax.minorticks_off()
-        ax.set_title(METHOD_STYLE[method][0].replace(" + ", " +" + chr(10)).replace(" (", chr(10) + "("), fontsize=8.5)
-        ax.set_xlabel("n")
-    np.atleast_1d(axes)[0].set_ylabel("S(n, m)")
-    np.atleast_1d(axes)[0].set_ylim(0, 1.02)
-    handles, lbls = np.atleast_1d(axes)[0].get_legend_handles_labels()
-    fig.legend(handles, lbls, loc="lower center", ncol=len(names), bbox_to_anchor=(0.5, -0.02))
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+        axes[1, col].set_xticks(ticks, [str(v) for v in ticks])
+        axes[1, col].minorticks_off()
+        axes[1, col].set_xlabel("n")
+    axes[0, 0].set_ylabel("S(n, m)")
+    axes[0, 0].set_ylim(0, 1.02)
+    axes[1, 0].set_ylabel("Median specificity")
+    axes[1, 0].set_ylim(0, 1.02)
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc="lower center", ncol=len(names), bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     save(fig, out, "s_curves_models")
 
 def run_scores():
@@ -200,11 +210,13 @@ def learning_figure(out):
     fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.6))
     for ax, (metric, name, title) in zip(axes, panels):
         g = r[r["set"] == name].groupby(["model", "subset"])[metric].agg(["mean", "std", "count"]).reset_index()
-        for i, (model, d) in enumerate(g.groupby("model", sort=False)):
-            d = d.sort_values("subset")
-            ax.errorbar(d["subset"], d["mean"], yerr=d["std"].fillna(0), color=MODEL_COLORS.get(model, GRAY),
-                        marker=MARKERS[i % 5], markeredgecolor="white", markeredgewidth=0.8, capsize=0,
-                        elinewidth=1, label=MODEL_NAMES.get(model, model))
+        models = sorted(g["model"].unique(), key=lambda m: MODEL_ORDER.index(m) if m in MODEL_ORDER else len(MODEL_ORDER))
+        for i, model in enumerate(models):
+            d = g[g["model"] == model].sort_values("subset")
+            shift = 1.06 ** (i - (len(models) - 1) / 2)
+            ax.errorbar(d["subset"] * shift, d["mean"], yerr=d["std"].fillna(0), color=MODEL_COLORS.get(model, GRAY),
+                        marker=MODEL_MARKERS.get(model, MARKERS[i % 5]), markeredgecolor="white", markeredgewidth=0.8,
+                        capsize=0, elinewidth=1, label=MODEL_NAMES.get(model, model))
         if metric == "se":
             ax.axhline(config.TARGET_SENSITIVITY, color=GRAY, lw=1, ls="--")
         ax.set_xscale("log")
@@ -236,7 +248,7 @@ def rejection_figure(ev, out, tag):
     ax.set_xlim(1.0, 0.5)
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Share of images accepted")
-    ax.set_ylabel("Share of referable images missed")
+    ax.set_ylabel("Referable images missed")
     ax.set_title("Risk-coverage")
     for ax, level in zip(axes[1:], ["image", "patient"]):
         t = table[(table["level"] == level) & (table["rate"] > 0)]
@@ -254,7 +266,8 @@ def rejection_figure(ev, out, tag):
         ax.set_xlabel("Rejection rate")
         ax.set_ylim(bottom=0)
         ax.grid(axis="x", visible=False)
-        ax.set_title(f"Missed referable, {level} level")
+        ax.set_title(f"{level.capitalize()} level")
+        ax.set_ylabel(f"Referable {'images' if level == 'image' else 'patients'} missed")
     handles = [Line2D([], [], color=c, ls=ls, marker=mk, markeredgecolor="white" if mk != "x" else c, label=lb)
                for m, (lb, c, mk, ls) in REJECT_STYLE.items() if m in set(table["method"])]
     handles.append(Line2D([], [], color=GRAY, ls=":", label="No rejection"))
