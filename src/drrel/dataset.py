@@ -45,21 +45,22 @@ def prediction_images(df: pd.DataFrame) -> pd.DataFrame:
     brset_eval = (df["dataset"] == "BRSET") & df["split"].isin(["val", "test"])
     return df[brset_eval | (df["dataset"] == "mBRSET")]
 
-def build_transform(train: bool, color: bool = True):
+def build_transform(train: bool, color: bool = True, mean=config.MEAN, std=config.STD):
     steps = []
     if train:
         steps += [T.RandomHorizontalFlip(), T.RandomRotation(10)]
         if color:
             steps.append(T.ColorJitter(brightness=0.1, contrast=0.1))
-    steps += [T.ToTensor(), T.Normalize(config.MEAN, config.STD)]
+    steps += [T.ToTensor(), T.Normalize(mean, std)]
     return T.Compose(steps)
 
 class FundusDataset(Dataset):
-    def __init__(self, df: pd.DataFrame, train: bool = False, targets=("referable",), color: bool = True):
+    def __init__(self, df: pd.DataFrame, train: bool = False, targets=("referable",), color: bool = True,
+                 mean=config.MEAN, std=config.STD):
         self.paths = [str(p) for p in df["path"]]
         self.targets = torch.tensor(df[list(targets)].fillna(-1).to_numpy(dtype="float32"))
         self.single = len(targets) == 1
-        self.transform = build_transform(train, color)
+        self.transform = build_transform(train, color, mean, std)
 
     def __len__(self):
         return len(self.paths)

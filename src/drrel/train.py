@@ -27,11 +27,11 @@ def run_name(model: str, subset: int, seed: int, full_finetune: bool, task: str 
     prefix = "quality_" if task == "quality" else ""
     return f"{prefix}{model}{tag}_n{subset}_s{seed}"
 
-def make_loader(df, train, batch_size, seed, workers, targets=("referable",), color=True):
+def make_loader(df, train, batch_size, seed, workers, targets=("referable",), color=True, norm=(config.MEAN, config.STD)):
     g = torch.Generator()
     g.manual_seed(seed)
     return DataLoader(
-        FundusDataset(df, train=train, targets=targets, color=color),
+        FundusDataset(df, train=train, targets=targets, color=color, mean=norm[0], std=norm[1]),
         batch_size=batch_size,
         shuffle=train,
         num_workers=workers,
@@ -76,6 +76,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     spec = config.MODELS[model_name]
     lr = spec.get("lr_full", spec["lr"]) if full_finetune else spec["lr"]
+    norm = (tuple(spec["mean"]), tuple(spec["std"]))
     set_seed(seed)
 
     df = image_table()
@@ -97,10 +98,15 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         info = json.loads((out_dir / "run.json").read_text())
         if info.get("limit") != limit:
             raise ValueError(f"{out_dir} holds a finished run with other settings. Use --restart to train it again.")
-        (out_dir / "last.pt").unlink(missing_ok=True)
-        print(f"{out_dir.name}: already finished (best validation AUC {info['best_val_auc']:.4f}), skipped. "
-              f"Use --restart to train it again.")
-        return out_dir
+        old_norm = (tuple(info.get("mean", config.MEAN)), tuple(info.get("std", config.STD)))
+        if old_norm == norm:
+            (out_dir / "last.pt").unlink(missing_ok=True)
+            print(f"{out_dir.name}: already finished (best validation AUC {info['best_val_auc']:.4f}), skipped. "
+                  f"Use --restart to train it again.")
+            return out_dir
+        print(f"{out_dir.name}: was trained with other input normalization {old_norm}, training it again with {norm}")
+        (out_dir / "run.json").unlink()
+        restart = True
 
     model = build_model(model_name, retfound_weights, full_finetune, pretrained, len(targets)).to(device)
     n_pos = train_df[list(targets)].sum().to_numpy(dtype=float)
@@ -111,8 +117,8 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=config.WEIGHT_DECAY)
     scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
 
-    train_loader = make_loader(train_df, True, spec["batch_size"], seed, workers, targets, color)
-    val_loader = make_loader(val_df, False, spec["batch_size"], seed, workers, targets, color)
+    train_loader = make_loader(train_df, True, spec["batch_size"], seed, workers, targets, color, norm)
+    val_loader = make_loader(val_df, False, spec["batch_size"], seed, workers, targets, color, norm)
     total, trainable = count_parameters(model)
     print(f"{out_dir.name}: {len(train_df)} training images ({int(train_df[key].sum())} with {key}), "
           f"{len(val_df)} validation images, {trainable:,} of {total:,} parameters trained, device={device}")
@@ -120,7 +126,8 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     max_epochs = epochs or config.MAX_EPOCHS
     setting = {"task": task, "model": model_name, "seed": seed, "subset": subset, "full_finetune": full_finetune,
                "pretrained": pretrained, "limit": limit, "lr": lr, "batch_size": spec["batch_size"],
-               "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df)}
+               "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df),
+               "mean": list(norm[0]), "std": list(norm[1])}
     ckpt_path = out_dir / "last.pt"
     best_auc, bad_epochs, history, start_epoch, done, resumed = -1.0, 0, [], 1, False, []
     if ckpt_path.exists() and restart:
@@ -177,7 +184,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
     pd.DataFrame(history).to_csv(out_dir / "history.csv", index=False)
     load_trainable_state(model, torch.load(out_dir / "model.pt", map_location=device))
-    logits = predict(model, make_loader(pred_df, False, spec["batch_size"], seed, workers, targets, color), device)
+    logits = predict(model, make_loader(pred_df, False, spec["batch_size"], seed, workers, targets, color, norm), device)
     preds = pred_df[["dataset", "image_id", "patient_id", "split"]].copy()
     if logits.ndim == 1:
         preds["logit"] = logits
@@ -191,6 +198,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         "task": task, "targets": list(targets), "model": model_name, "timm": spec["timm"], "seed": seed, "subset": subset,
         "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
         "lr": lr, "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
+        "mean": list(norm[0]), "std": list(norm[1]),
         "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(), "n_train": len(train_df), "n_val": len(val_df),
         "epochs_run": len(history), "resumed_after_epochs": resumed, "weights_kept": subset == 100 or keep_weights, "best_val_auc": best_auc, "trainable_params": trainable,
         "torch": torch.__version__, "timm_version": timm.__version__, "python": platform.python_version(),

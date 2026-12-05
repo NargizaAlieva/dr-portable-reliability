@@ -54,9 +54,10 @@ MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 
 MODELS = {
-    "resnet50": {"timm": "resnet50.tv_in1k", "lr": 1e-4, "batch_size": 32},
-    "vit_b16": {"timm": "vit_base_patch16_224.augreg2_in21k_ft_in1k", "lr": 3e-5, "batch_size": 32},
-    "retfound": {"timm": "vit_large_patch16_224", "lr": 1e-4, "lr_full": 2e-5, "batch_size": 16},
+    "resnet50": {"timm": "resnet50.tv_in1k", "lr": 1e-4, "batch_size": 32, "mean": MEAN, "std": STD},
+    "vit_b16": {"timm": "vit_base_patch16_224.augreg2_in21k_ft_in1k", "lr": 3e-5, "batch_size": 32,
+                "mean": (0.5, 0.5, 0.5), "std": (0.5, 0.5, 0.5)},
+    "retfound": {"timm": "vit_large_patch16_224", "lr": 1e-4, "lr_full": 2e-5, "batch_size": 16, "mean": MEAN, "std": STD},
 }
 RETFOUND_TRAINABLE_BLOCKS = 4
 
