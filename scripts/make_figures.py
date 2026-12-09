@@ -33,9 +33,9 @@ REJECT_STYLE = {
     "disagreement": ("Disagreement between seeds", AQUA, "^", "-"),
     "random": ("Random", GRAY, "x", "--"),
 }
-MODEL_NAMES = {"resnet50": "ResNet-50", "vit_b16": "ViT-B/16", "retfound": "RETFound", "retfound_full": "RETFound (full)"}
-MODEL_COLORS = {"resnet50": BLUE, "vit_b16": ORANGE, "retfound": AQUA, "retfound_full": MAGENTA}
-MODEL_MARKERS = {"resnet50": "o", "vit_b16": "s", "retfound": "^", "retfound_full": "D"}
+MODEL_NAMES = {"resnet50": "ResNet-50", "vit_b16": "ViT-B/16", "dinov3": "DINOv3", "retfound": "RETFound", "retfound_full": "RETFound (full)"}
+MODEL_COLORS = {"resnet50": BLUE, "vit_b16": ORANGE, "dinov3": YELLOW, "retfound": AQUA, "retfound_full": MAGENTA}
+MODEL_MARKERS = {"resnet50": "o", "vit_b16": "s", "dinov3": "v", "retfound": "^", "retfound_full": "D"}
 MODEL_ORDER = list(MODEL_NAMES)
 
 def model_key(name):

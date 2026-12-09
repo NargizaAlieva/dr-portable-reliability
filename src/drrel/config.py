@@ -57,6 +57,8 @@ MODELS = {
     "resnet50": {"timm": "resnet50.tv_in1k", "lr": 1e-4, "batch_size": 32, "mean": MEAN, "std": STD},
     "vit_b16": {"timm": "vit_base_patch16_224.augreg2_in21k_ft_in1k", "lr": 3e-5, "batch_size": 32,
                 "mean": (0.5, 0.5, 0.5), "std": (0.5, 0.5, 0.5)},
+    "dinov3": {"timm": "vit_base_patch16_dinov3.lvd1689m", "lr": 3e-5, "batch_size": 32, "mean": MEAN, "std": STD,
+               "kwargs": {"img_size": 224}},
     "retfound": {"timm": "vit_large_patch16_224", "lr": 1e-4, "lr_full": 2e-5, "batch_size": 16, "mean": MEAN, "std": STD},
 }
 RETFOUND_TRAINABLE_BLOCKS = 4

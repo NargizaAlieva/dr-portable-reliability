@@ -10,7 +10,7 @@ RETFOUND_NEW_KEYS = {"head.weight", "head.bias", "fc_norm.weight", "fc_norm.bias
 def build_model(name: str, retfound_weights=None, full_finetune: bool = False, pretrained: bool = True, num_outputs: int = 1):
     spec = config.MODELS[name]
     if name != "retfound":
-        return timm.create_model(spec["timm"], pretrained=pretrained, num_classes=num_outputs)
+        return timm.create_model(spec["timm"], pretrained=pretrained, num_classes=num_outputs, **spec.get("kwargs", {}))
     model = timm.create_model(spec["timm"], pretrained=False, num_classes=num_outputs, global_pool="avg")
     if retfound_weights:
         load_retfound(model, retfound_weights)
