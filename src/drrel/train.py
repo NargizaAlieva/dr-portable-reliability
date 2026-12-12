@@ -72,10 +72,14 @@ def set_rng_state(s):
         torch.cuda.set_rng_state_all(s["cuda"])
 
 def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=None,
-        full_finetune=False, pretrained=True, limit=None, device=None, restart=False, task="dr", keep_weights=False):
+        full_finetune=False, pretrained=True, limit=None, device=None, restart=False, task="dr", keep_weights=False,
+        lr=None, warmup_epochs=None, clip_grad=None):
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     spec = config.MODELS[model_name]
-    lr = spec.get("lr_full", spec["lr"]) if full_finetune else spec["lr"]
+    if lr is None:
+        lr = spec.get("lr_full", spec["lr"]) if full_finetune else spec["lr"]
+    warmup_epochs = spec.get("warmup_epochs", 0) if warmup_epochs is None else warmup_epochs
+    clip_grad = spec.get("clip_grad", 0) if clip_grad is None else clip_grad
     norm = (tuple(spec["mean"]), tuple(spec["std"]))
     set_seed(seed)
 
@@ -128,6 +132,9 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
                "pretrained": pretrained, "limit": limit, "lr": lr, "batch_size": spec["batch_size"],
                "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df),
                "mean": list(norm[0]), "std": list(norm[1])}
+    if warmup_epochs or clip_grad:
+        setting.update(warmup_epochs=warmup_epochs, clip_grad=clip_grad)
+    warmup_steps = int(warmup_epochs * len(train_loader))
     ckpt_path = out_dir / "last.pt"
     best_auc, bad_epochs, history, start_epoch, done, resumed = -1.0, 0, [], 1, False, []
     if ckpt_path.exists() and restart:
@@ -151,12 +158,19 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
             break
         model.train()
         start, loss_sum, n_seen = time.time(), 0.0, 0
-        for x, y, _ in train_loader:
+        for i, (x, y, _) in enumerate(train_loader):
+            if warmup_steps:
+                step = (epoch - 1) * len(train_loader) + i + 1
+                for group in optimizer.param_groups:
+                    group["lr"] = lr * min(1.0, step / warmup_steps)
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device.type, enabled=device.type == "cuda"):
                 loss = criterion(model(x).squeeze(1), y)
             scaler.scale(loss).backward()
+            if clip_grad:
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(params, clip_grad)
             scaler.step(optimizer)
             scaler.update()
             loss_sum += loss.item() * len(y)
@@ -198,6 +212,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
         "task": task, "targets": list(targets), "model": model_name, "timm": spec["timm"], "seed": seed, "subset": subset,
         "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
         "lr": lr, "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
+        "warmup_epochs": warmup_epochs, "clip_grad": clip_grad,
         "mean": list(norm[0]), "std": list(norm[1]),
         "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(), "n_train": len(train_df), "n_val": len(val_df),
         "epochs_run": len(history), "resumed_after_epochs": resumed, "weights_kept": subset == 100 or keep_weights, "best_val_auc": best_auc, "trainable_params": trainable,
