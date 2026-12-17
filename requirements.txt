@@ -7,3 +7,9 @@ matplotlib>=3.9
 torch
 torchvision
 timm
+
+fastapi
+uvicorn
+python-multipart
+pytest
+httpx

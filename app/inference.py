@@ -41,6 +41,7 @@ def prepare_image(file):
 class Screener:
     def __init__(self, cameras_file=CAMERAS_FILE):
         settings = json.loads(Path(cameras_file).read_text())
+        self.camera_names = {key: c["name"] for key, c in settings["cameras"].items()}
         self.thresholds = {key: Thresholds(c["dr"], c["quality"]) for key, c in settings["cameras"].items()}
         self.dr_models = [load_model(run, 1) for run in settings["runs"]]
         self.quality_model = load_model(settings["quality_run"], len(QUALITY_TARGETS))
