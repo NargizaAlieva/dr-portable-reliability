@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .metrics import auc, threshold_for_sensitivity
+from .metrics import auc, ratio, threshold_for_sensitivity
 
 REJECTION_RATES = (0.05, 0.10, 0.20)
 RANDOM_REPEATS = 200
@@ -23,47 +23,31 @@ def reject_random(n, rate, rng):
     rejected[rng.permutation(n)[:k]] = True
     return rejected
 
-def _rate(num, den):
-    return float(num / den) if den > 0 else float("nan")
-
-def image_outcome(d: pd.DataFrame, rejected) -> dict:
-    rejected = np.asarray(rejected, dtype=bool)
-    acc = ~rejected
-    y = d["referable"].to_numpy(dtype=int)
-    s = d["stdr"].to_numpy(dtype=int)
-    dec = d["decision"].to_numpy(dtype=bool)
-    missed = acc & ~dec & (y == 1)
+def outcome(referable, stdr, referred, rejected) -> dict:
+    accepted = ~rejected
+    not_referred = accepted & ~referred
+    sick = referable == 1
+    healthy = referable == 0
     return {
         "rejected": float(rejected.mean()),
-        "se_accepted": _rate((acc & dec & (y == 1)).sum(), (acc & (y == 1)).sum()),
-        "sp_accepted": _rate((acc & ~dec & (y == 0)).sum(), (acc & (y == 0)).sum()),
-        "missed": int(missed.sum()),
-        "missed_share": _rate(missed.sum(), (y == 1).sum()),
-        "missed_stdr_share": _rate((acc & ~dec & (s == 1)).sum(), (s == 1).sum()),
-        "referable_in_rejected": _rate((rejected & (y == 1)).sum(), rejected.sum()),
+        "se_accepted": ratio((accepted & referred & sick).sum(), (accepted & sick).sum()),
+        "sp_accepted": ratio((not_referred & healthy).sum(), (accepted & healthy).sum()),
+        "missed": int((not_referred & sick).sum()),
+        "missed_share": ratio((not_referred & sick).sum(), sick.sum()),
+        "missed_stdr_share": ratio((not_referred & (stdr == 1)).sum(), (stdr == 1).sum()),
+        "referable_in_rejected": ratio((rejected & sick).sum(), rejected.sum()),
     }
 
+def image_outcome(d: pd.DataFrame, rejected) -> dict:
+    return outcome(d["referable"].to_numpy(), d["stdr"].to_numpy(), d["decision"].to_numpy(dtype=bool), rejected)
+
 def patient_outcome(d: pd.DataFrame, rejected) -> dict:
-    t = pd.DataFrame({
-        "patient_id": d["patient_id"].to_numpy(),
-        "referable": d["referable"].to_numpy(dtype=int),
-        "stdr": d["stdr"].to_numpy(dtype=int),
-        "rejected": np.asarray(rejected, dtype=bool),
-        "referred": d["decision"].to_numpy(dtype=bool) & ~np.asarray(rejected, dtype=bool),
-    })
-    g = t.groupby("patient_id", sort=False).agg(referable=("referable", "max"), stdr=("stdr", "max"),
-                                                 rejected=("rejected", "all"), referred=("referred", "any"))
-    acc = ~g["rejected"]
-    missed = acc & ~g["referred"] & (g["referable"] == 1)
-    return {
-        "rejected": float(g["rejected"].mean()),
-        "se_accepted": _rate((acc & g["referred"] & (g["referable"] == 1)).sum(), (acc & (g["referable"] == 1)).sum()),
-        "sp_accepted": _rate((acc & ~g["referred"] & (g["referable"] == 0)).sum(), (acc & (g["referable"] == 0)).sum()),
-        "missed": int(missed.sum()),
-        "missed_share": _rate(missed.sum(), (g["referable"] == 1).sum()),
-        "missed_stdr_share": _rate((acc & ~g["referred"] & (g["stdr"] == 1)).sum(), (g["stdr"] == 1).sum()),
-        "referable_in_rejected": _rate((g["rejected"] & (g["referable"] == 1)).sum(), g["rejected"].sum()),
-    }
+    referred = d["decision"].astype(bool) & ~rejected
+    images = d[["patient_id", "referable", "stdr"]].assign(rejected=rejected, referred=referred)
+    patients = images.groupby("patient_id", sort=False).agg(
+        referable=("referable", "max"), stdr=("stdr", "max"),
+        rejected=("rejected", "all"), referred=("referred", "any"))
+    return outcome(patients["referable"], patients["stdr"], patients["referred"], patients["rejected"])
 
 OUTCOME = {"image": image_outcome, "patient": patient_outcome}
 
@@ -113,16 +97,6 @@ def paired_bootstrap(d: pd.DataFrame, pairs, rates=REJECTION_RATES, n_boot=None,
                      "missed_share_diff": value, "ci_low": lo, "ci_high": hi})
     return pd.DataFrame(rows)
 
-def risk_coverage(d: pd.DataFrame, methods, coverages=None) -> pd.DataFrame:
-    coverages = np.round(np.arange(1.0, 0.495, -0.01), 2) if coverages is None else coverages
-    rows = []
-    for m in methods:
-        for c in coverages:
-            out = image_outcome(d, reject_top(d[m], 1.0 - c))
-            rows.append({"method": m, "coverage": c, "miss_rate_accepted": 1.0 - out["se_accepted"],
-                         "missed_share": out["missed_share"], "sp_accepted": out["sp_accepted"]})
-    return pd.DataFrame(rows)
-
 def quality_detection(q_val: pd.DataFrame, q_test: pd.DataFrame, target=None) -> dict:
     target = config.TARGET_SENSITIVITY if target is None else target
     t = threshold_for_sensitivity(q_val["bad_quality"].to_numpy(dtype=int), q_val["q_score"].to_numpy(), target)
@@ -135,11 +109,21 @@ def quality_detection(q_val: pd.DataFrame, q_test: pd.DataFrame, target=None) ->
         "auc_bad": auc(bad.astype(int), q_test["q_score"]),
         "auc_ungraded": auc(ungraded.astype(int), q_test["q_score"]),
         "flagged": float(flagged.mean()),
-        "se_bad": _rate((flagged & bad).sum(), bad.sum()),
-        "sp_bad": _rate((~flagged & ~bad).sum(), (~bad).sum()),
-        "se_ungraded": _rate((flagged & ungraded).sum(), ungraded.sum()),
+        "se_bad": ratio((flagged & bad).sum(), bad.sum()),
+        "sp_bad": ratio((~flagged & ~bad).sum(), (~bad).sum()),
+        "se_ungraded": ratio((flagged & ungraded).sum(), ungraded.sum()),
     }
     for rate in REJECTION_RATES:
         r = reject_top(q_test["q_score"], rate)
-        out[f"ungraded_caught_at_{int(rate * 100)}"] = _rate((r & ungraded).sum(), ungraded.sum())
+        out[f"ungraded_caught_at_{int(rate * 100)}"] = ratio((r & ungraded).sum(), ungraded.sum())
     return out
+
+def risk_coverage(d: pd.DataFrame, methods, coverages=None) -> pd.DataFrame:
+    coverages = np.round(np.arange(1.0, 0.495, -0.01), 2) if coverages is None else coverages
+    rows = []
+    for m in methods:
+        for c in coverages:
+            out = image_outcome(d, reject_top(d[m], 1.0 - c))
+            rows.append({"method": m, "coverage": c, "miss_rate_accepted": 1.0 - out["se_accepted"],
+                         "missed_share": out["missed_share"], "sp_accepted": out["sp_accepted"]})
+    return pd.DataFrame(rows)

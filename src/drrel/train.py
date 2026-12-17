@@ -8,12 +8,12 @@ import numpy as np
 import pandas as pd
 import timm
 import torch
-from sklearn.metrics import roc_auc_score
 from torch import nn
 from torch.utils.data import DataLoader
 
 from . import config
 from .dataset import QUALITY_TARGETS, FundusDataset, image_table, prediction_images, quality_images, training_images, validation_images
+from .metrics import auc
 from .models import build_model, count_parameters, load_trainable_state, trainable_state
 
 def set_seed(seed: int):
@@ -44,12 +44,9 @@ def predict(model, loader, device) -> np.ndarray:
     model.eval()
     out = []
     with torch.no_grad(), torch.autocast(device.type, enabled=device.type == "cuda"):
-        for x, _, _ in loader:
+        for x, _ in loader:
             out.append(model(x.to(device, non_blocking=True)).float().squeeze(1).cpu())
     return torch.cat(out).numpy()
-
-def auc(y, logits) -> float:
-    return float(roc_auc_score(y, logits)) if len(np.unique(y)) == 2 else float("nan")
 
 def small_sample(df, n, seed, key="referable"):
     parts = [g.sample(min(len(g), n // 2), random_state=seed) for _, g in df.groupby(key)]
@@ -61,7 +58,9 @@ def save_checkpoint(path, state):
     os.replace(tmp, path)
 
 def rng_state():
-    return {"torch": torch.get_rng_state(), "numpy": np.random.get_state(), "python": random.getstate(),
+    return {"torch": torch.get_rng_state(),
+            "numpy": np.random.get_state(),
+            "python": random.getstate(),
             "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []}
 
 def set_rng_state(s):
@@ -128,10 +127,21 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
           f"{len(val_df)} validation images, {trainable:,} of {total:,} parameters trained, device={device}")
 
     max_epochs = epochs or config.MAX_EPOCHS
-    setting = {"task": task, "model": model_name, "seed": seed, "subset": subset, "full_finetune": full_finetune,
-               "pretrained": pretrained, "limit": limit, "lr": lr, "batch_size": spec["batch_size"],
-               "max_epochs": max_epochs, "n_train": len(train_df), "n_val": len(val_df),
-               "mean": list(norm[0]), "std": list(norm[1])}
+    setting = {"task": task,
+               "model": model_name,
+               "seed": seed,
+               "subset": subset,
+               "full_finetune": full_finetune,
+               "pretrained": pretrained,
+               "limit": limit,
+               "lr": lr,
+               "batch_size": spec["batch_size"],
+               "max_epochs": max_epochs,
+               "n_train": len(train_df),
+               "n_val": len(val_df),
+               "mean": list(norm[0]),
+               "std": list(norm[1])}
+
     if warmup_epochs or clip_grad:
         setting.update(warmup_epochs=warmup_epochs, clip_grad=clip_grad)
     warmup_steps = int(warmup_epochs * len(train_loader))
@@ -158,7 +168,7 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
             break
         model.train()
         start, loss_sum, n_seen = time.time(), 0.0, 0
-        for i, (x, y, _) in enumerate(train_loader):
+        for i, (x, y) in enumerate(train_loader):
             if warmup_steps:
                 step = (epoch - 1) * len(train_loader) + i + 1
                 for group in optimizer.param_groups:
@@ -178,8 +188,12 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
 
         val_logits = predict(model, val_loader, device)
         val_auc = auc(val_df[key].to_numpy(), val_logits if val_logits.ndim == 1 else val_logits.max(axis=1))
-        history.append({"epoch": epoch, "train_loss": loss_sum / n_seen, "val_auc": val_auc,
-                        "seconds": round(time.time() - start, 1)})
+        history.append({
+            "epoch": epoch,
+            "train_loss": loss_sum / n_seen,
+            "val_auc": val_auc,
+            "seconds": round(time.time() - start, 1)
+            })
         print(f"  epoch {epoch:2d}  loss {loss_sum / n_seen:.4f}  val AUC {val_auc:.4f}  ({history[-1]['seconds']} s)")
 
         if np.isnan(val_auc) or val_auc > best_auc:
@@ -189,9 +203,18 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
             bad_epochs += 1
         done = bad_epochs >= config.PATIENCE or epoch == max_epochs
         save_checkpoint(ckpt_path, {
-            "setting": setting, "epoch": epoch, "model": trainable_state(model), "optimizer": optimizer.state_dict(),
-            "scaler": scaler.state_dict(), "generator": train_loader.generator.get_state(), "rng": rng_state(),
-            "best_auc": best_auc, "bad_epochs": bad_epochs, "history": history, "done": done, "resumed": resumed,
+            "setting": setting,
+            "epoch": epoch,
+            "model": trainable_state(model),
+            "optimizer": optimizer.state_dict(),
+            "scaler": scaler.state_dict(),
+            "generator": train_loader.generator.get_state(),
+            "rng": rng_state(),
+            "best_auc": best_auc,
+            "bad_epochs": bad_epochs,
+            "history": history,
+            "done": done,
+            "resumed": resumed
         })
         if bad_epochs >= config.PATIENCE:
             print(f"  early stopping after epoch {epoch}")
@@ -209,14 +232,33 @@ def run(model_name, seed, subset=100, epochs=None, workers=2, retfound_weights=N
     preds.to_csv(out_dir / "predictions.csv", index=False)
 
     info = {
-        "task": task, "targets": list(targets), "model": model_name, "timm": spec["timm"], "seed": seed, "subset": subset,
-        "full_finetune": full_finetune, "pretrained": pretrained, "limit": limit,
-        "lr": lr, "batch_size": spec["batch_size"], "weight_decay": config.WEIGHT_DECAY,
-        "warmup_epochs": warmup_epochs, "clip_grad": clip_grad,
-        "mean": list(norm[0]), "std": list(norm[1]),
-        "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(), "n_train": len(train_df), "n_val": len(val_df),
-        "epochs_run": len(history), "resumed_after_epochs": resumed, "weights_kept": subset == 100 or keep_weights, "best_val_auc": best_auc, "trainable_params": trainable,
-        "torch": torch.__version__, "timm_version": timm.__version__, "python": platform.python_version(),
+        "task": task,
+        "targets": list(targets),
+        "model": model_name,
+        "timm": spec["timm"],
+        "seed": seed,
+        "subset": subset,
+        "full_finetune": full_finetune,
+        "pretrained": pretrained,
+        "limit": limit,
+        "lr": lr,
+        "batch_size": spec["batch_size"],
+        "weight_decay": config.WEIGHT_DECAY,
+        "warmup_epochs": warmup_epochs,
+        "clip_grad": clip_grad,
+        "mean": list(norm[0]),
+        "std": list(norm[1]),
+        "pos_weight": (n_neg / np.maximum(n_pos, 1)).tolist(),
+        "n_train": len(train_df),
+        "n_val": len(val_df),
+        "epochs_run": len(history),
+        "resumed_after_epochs": resumed,
+        "weights_kept": subset == 100 or keep_weights,
+        "best_val_auc": best_auc,
+        "trainable_params": trainable,
+        "torch": torch.__version__,
+        "timm_version": timm.__version__,
+        "python": platform.python_version()
     }
     (out_dir / "run.json").write_text(json.dumps(info, indent=2))
     ckpt_path.unlink(missing_ok=True)

@@ -28,8 +28,7 @@ def process_one(job):
         return "failed"
 
 def load_labels(name):
-    df = labels.load_brset() if name == "BRSET" else labels.load_mbrset()
-    return df
+    return labels.load_brset() if name == "BRSET" else labels.load_mbrset()
 
 def preview(name, k):
     df = load_labels(name)

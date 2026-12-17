@@ -1,23 +1,21 @@
 import numpy as np
 import pandas as pd
 
-def _strata(patients: pd.DataFrame) -> pd.Series:
-    return patients["referable"].fillna(-1).astype(int)
-
-def _shuffled_by_stratum(patients: pd.DataFrame, seed: int) -> dict:
+def _shuffled_by_stratum(patients: pd.DataFrame, seed: int) -> list:
     rng = np.random.default_rng(seed)
-    out = {}
-    for s, grp in patients.groupby(_strata(patients)):
-        ids = grp["patient_id"].to_numpy().copy()
+    strata = patients["referable"].fillna(-1).astype(int)
+    groups = []
+    for _, group in patients.groupby(strata):
+        ids = group["patient_id"].to_numpy().copy()
         rng.shuffle(ids)
-        out[s] = ids
-    return out
+        groups.append(ids)
+    return groups
 
 def split_patients(patients: pd.DataFrame, fractions: dict, seed: int) -> dict:
     names = list(fractions)
     total = sum(fractions.values())
     parts = {n: [] for n in names}
-    for ids in _shuffled_by_stratum(patients, seed).values():
+    for ids in _shuffled_by_stratum(patients, seed):
         start = 0
         for i, n in enumerate(names):
             if i == len(names) - 1:
@@ -28,17 +26,16 @@ def split_patients(patients: pd.DataFrame, fractions: dict, seed: int) -> dict:
             start = end
     return {n: set(v) for n, v in parts.items()}
 
+def assign(df: pd.DataFrame, parts: dict) -> pd.DataFrame:
+    lookup = {pid: name for name, ids in parts.items() for pid in ids}
+    split = df["patient_id"].map(lookup)
+    if split.isna().any():
+        raise ValueError("Some patients not assigned to any split.")
+    return df.assign(split=split)
+
 def nested_subsets(patients: pd.DataFrame, fractions, seed: int) -> dict:
     subsets = {f: set() for f in fractions}
-    for ids in _shuffled_by_stratum(patients, seed).values():
+    for ids in _shuffled_by_stratum(patients, seed):
         for f in fractions:
             subsets[f].update(ids[: int(round(len(ids) * f))])
     return subsets
-
-def assign(df: pd.DataFrame, parts: dict, column: str = "split") -> pd.DataFrame:
-    lookup = {pid: name for name, ids in parts.items() for pid in ids}
-    out = df.copy()
-    out[column] = out["patient_id"].map(lookup)
-    if out[column].isna().any():
-        raise ValueError("Some patients were not assigned to any split.")
-    return out

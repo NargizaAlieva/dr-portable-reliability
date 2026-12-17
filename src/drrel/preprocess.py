@@ -13,8 +13,8 @@ def raw_path(dataset: str, image_id: str) -> Path:
     folder = config.BRSET_IMAGES if dataset == "BRSET" else config.MBRSET_IMAGES
     return folder / file_name(image_id)
 
-def processed_path(dataset: str, image_id: str, root=None) -> Path:
-    return Path(root or config.PROCESSED_DIR) / dataset / file_name(image_id)
+def processed_path(dataset: str, image_id: str) -> Path:
+    return config.PROCESSED_DIR / dataset / file_name(image_id)
 
 def fov_box(arr: np.ndarray) -> tuple:
     retina = arr.max(axis=2) > config.FOV_THRESHOLD
@@ -31,22 +31,22 @@ def pad_to_square(img: Image.Image) -> Image.Image:
     canvas.paste(img, ((side - w) // 2, (side - h) // 2))
     return canvas
 
-@lru_cache(maxsize=4)
-def common_mask(size: int, radius: float, band: float) -> np.ndarray:
+@lru_cache
+def common_mask(size: int) -> np.ndarray:
     yy, xx = np.ogrid[:size, :size]
     c = (size - 1) / 2
     half = size / 2
-    inside_circle = (yy - c) ** 2 + (xx - c) ** 2 <= (radius * half) ** 2
-    inside_band = np.abs(yy - c) <= band * half
+    inside_circle = (yy - c) ** 2 + (xx - c) ** 2 <= (config.MASK_RADIUS * half) ** 2
+    inside_band = np.abs(yy - c) <= config.MASK_BAND * half
     return inside_circle & inside_band
 
-def preprocess(img: Image.Image, size=None) -> Image.Image:
-    size = size or config.IMAGE_SIZE
+def preprocess(img: Image.Image) -> Image.Image:
+    size = config.IMAGE_SIZE
     img = img.convert("RGB")
     img = img.crop(fov_box(np.asarray(img)))
     img = pad_to_square(img).resize((size, size), Image.BICUBIC)
     arr = np.array(img)
-    arr[~common_mask(size, config.MASK_RADIUS, config.MASK_BAND)] = 0
+    arr[~common_mask(size)] = 0
     return Image.fromarray(arr)
 
 def load_and_preprocess(path) -> Image.Image:
