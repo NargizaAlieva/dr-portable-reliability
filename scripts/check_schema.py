@@ -15,13 +15,13 @@ def main(path: str) -> None:
         n_missing = int(s.isna().sum())
         line = f"- {col}  [{s.dtype}]  unique={n_unique}  missing={n_missing}"
         values = s.dropna().astype(str)
-        short = values.str.len().max() if len(values) else 0
-        if n_unique <= MAX_UNIQUE and short <= MAX_VALUE_LEN:
+        longest = values.str.len().max() if len(values) else 0
+        if n_unique <= MAX_UNIQUE and longest <= MAX_VALUE_LEN:
             counts = s.value_counts(dropna=False).sort_index()
             line += "  counts: " + ", ".join(f"{k}={v}" for k, v in counts.items())
         print(line)
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit(__doc__)
+        sys.exit("Usage: python scripts/check_schema.py path/to/labels.csv")
     main(sys.argv[1])

@@ -14,11 +14,17 @@ import numpy as np
 import pandas as pd
 
 from drrel import config, labels
-from drrel.metrics import auc, threshold_for_sensitivity
+from drrel.metrics import auc, ece, threshold_for_sensitivity
 
 BLUE, ORANGE, AQUA, YELLOW, MAGENTA = "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"
 GRAY, INK, MUTED, GRID = "#8a8a8a", "#1f1f1f", "#5e5e5e", "#e6e6e6"
 MARKERS = ["o", "s", "^", "D", "v"]
+
+MODEL_NAMES = {"resnet50": "ResNet-50", "vit_b16": "ViT-B/16", "dinov3": "DINOv3", "retfound": "RETFound", "retfound_full": "RETFound (full)"}
+MODEL_COLORS = {"resnet50": BLUE, "vit_b16": ORANGE, "dinov3": YELLOW, "retfound": AQUA, "retfound_full": MAGENTA}
+MODEL_MARKERS = {"resnet50": "o", "vit_b16": "s", "dinov3": "v", "retfound": "^", "retfound_full": "D"}
+MODEL_ORDER = list(MODEL_NAMES)
+SETS = {"BRSET test": BLUE, "mBRSET test": ORANGE}
 
 METHOD_STYLE = {
     "fixed": ("Fixed threshold", GRAY, "x", "--"),
@@ -33,14 +39,9 @@ REJECT_STYLE = {
     "disagreement": ("Disagreement between seeds", AQUA, "^", "-"),
     "random": ("Random", GRAY, "x", "--"),
 }
-MODEL_NAMES = {"resnet50": "ResNet-50", "vit_b16": "ViT-B/16", "dinov3": "DINOv3", "retfound": "RETFound", "retfound_full": "RETFound (full)"}
-MODEL_COLORS = {"resnet50": BLUE, "vit_b16": ORANGE, "dinov3": YELLOW, "retfound": AQUA, "retfound_full": MAGENTA}
-MODEL_MARKERS = {"resnet50": "o", "vit_b16": "s", "dinov3": "v", "retfound": "^", "retfound_full": "D"}
-MODEL_ORDER = list(MODEL_NAMES)
 
 def model_key(name):
     return name.split("+")[0].split("_n")[0]
-SETS = {"BRSET test": BLUE, "mBRSET test": ORANGE}
 
 def style():
     plt.rcParams.update({
@@ -95,7 +96,7 @@ def reliability_figure(ev, out, tag, bins=None, min_count=10):
         d = p[p["set"] == name]
         idx = np.minimum((d["prob"].to_numpy() * bins).astype(int), bins - 1)
         g = pd.DataFrame({"b": idx, "p": d["prob"], "y": d["referable"]}).groupby("b").agg(p=("p", "mean"), y=("y", "mean"), n=("y", "size"))
-        e = np.sum(g["n"] * np.abs(g["p"] - g["y"])) / len(d)
+        e = ece(d["referable"], d["prob"])
         g = g[g["n"] >= min_count]
         ax.plot(g["p"], g["y"], marker=marker, color=color, markeredgecolor="white", markeredgewidth=0.8,
                 label=f"{name} (ECE {e:.3f})")
