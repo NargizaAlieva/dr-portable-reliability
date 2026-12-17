@@ -1,0 +1,9 @@
+{
+  "name": "Karek: DR screening helper",
+  "short_name": "Karek",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#cfd5d8",
+  "theme_color": "#cfd5d8",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

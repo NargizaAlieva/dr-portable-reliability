@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#cfd5d8">
+  <title>Karek: DR screening helper</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap">
+    <img src="icon.svg" alt="" width="42" height="42">
+    <span class="brand">Karek <small>DR screening helper</small></span>
+    <div class="how">
+      <button type="button" aria-describedby="how-text">How it works</button>
+      <div id="how-text" role="tooltip">
+        <h2>How the answer is made</h2>
+        <h3>Photo quality</h3>
+        <p>One model looks for poor focus, poor light, a missing part of the retina and spots.</p>
+        <h3>Signs of disease</h3>
+        <p>Five ResNet-50 models score the same photo. Their scores are averaged.</p>
+        <h3>Camera threshold</h3>
+        <p>The score is compared with a threshold chosen separately for each type of camera.</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="start">
+      <form id="form" class="device">
+        <label id="drop" class="viewer">
+          <input id="photo" type="file" accept="image/jpeg,image/png" aria-label="Retinal photo">
+          <img id="preview" alt="Selected photo" hidden>
+          <span id="lens">
+            <svg viewBox="0 0 400 400" aria-hidden="true">
+              <defs>
+                <radialGradient id="retina" cx=".55" cy=".5"><stop offset="0" stop-color="#d9733a"/><stop offset=".6" stop-color="#b24a20"/><stop offset="1" stop-color="#6d2410"/></radialGradient>
+                <radialGradient id="disc"><stop offset="0" stop-color="#fff3cf"/><stop offset=".55" stop-color="#ffd98a"/><stop offset="1" stop-color="#ffb35a00"/></radialGradient>
+                <radialGradient id="macula"><stop offset="0" stop-color="#5a1d0d"/><stop offset="1" stop-color="#5a1d0d00"/></radialGradient>
+              </defs>
+              <clipPath id="round"><circle cx="200" cy="200" r="200"/></clipPath>
+              <g clip-path="url(#round)">
+              <circle cx="200" cy="200" r="200" fill="url(#retina)"/><circle cx="262" cy="206" r="48" fill="url(#macula)"/>
+              <g fill="none" stroke="#7c1c12" stroke-linecap="round"><g stroke-width="7"><path d="M112 200C112 130 160 78 250 72"/><path d="M112 200C112 270 160 324 252 330"/></g>
+              <g stroke-width="4"><path d="M112 200C96 140 78 110 44 92"/><path d="M112 200C96 262 76 292 46 312"/><path d="M250 72C300 70 335 88 362 116"/><path d="M252 330C300 330 336 312 360 286"/></g>
+              <g stroke-width="2.6"><path d="M150 112C150 80 160 52 182 26"/><path d="M150 290C150 322 162 350 186 376"/><path d="M190 86C226 104 250 122 268 150"/><path d="M192 316C228 298 250 282 268 258"/><path d="M290 73C312 54 320 44 326 34"/><path d="M290 331C312 348 320 358 326 368"/><path d="M76 118C66 92 66 74 72 56"/><path d="M76 286C66 310 66 330 74 346"/><path d="M112 200C80 192 50 190 12 196"/><path d="M228 108C262 108 296 124 318 152"/><path d="M228 296C262 296 298 280 320 254"/></g></g>
+              <circle cx="112" cy="200" r="36" fill="url(#disc)"/>
+              </g>
+            </svg>
+            <span><strong>Choose a photo</strong> or drop it here</span>
+          </span>
+          <span id="file-name" class="caption">JPEG or PNG, up to 15 MB</span>
+        </label>
+
+        <div class="panel">
+          <h1 id="photo-title">Check a retinal photo for diabetic retinopathy</h1>
+          <p id="intro" class="lead">Add a photo of one eye. The answer is ready in a few seconds.</p>
+          <fieldset id="cameras">
+            <legend>Which camera took the photo?</legend>
+          </fieldset>
+          <p id="error" class="error" role="alert" hidden></p>
+          <button id="check" type="submit" disabled>Check photo</button>
+          <button id="restart" class="plain" type="button" hidden>Start again with another eye</button>
+        </div>
+      </form>
+    </div>
+
+    <section id="result" class="device" tabindex="-1" hidden>
+      <div class="viewer">
+        <img id="checked" alt="Checked photo">
+        <span id="checked-camera" class="caption"></span>
+      </div>
+      <div class="panel">
+        <div class="verdict">
+          <span id="sign" aria-hidden="true"></span>
+          <h1 id="title"></h1>
+        </div>
+        <p id="text" class="lead"></p>
+        <div id="advice" class="note" hidden>
+          <h2 id="problem"></h2>
+          <p id="tip"></p>
+        </div>
+        <p id="warning" class="note" hidden></p>
+        <button id="again" type="button"></button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

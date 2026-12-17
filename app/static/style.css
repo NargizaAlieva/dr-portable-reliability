@@ -1,0 +1,114 @@
+:root {
+  --ink: #15191c;
+  --muted: #4d575c;
+  --body: #e9edee;
+  --edge: #a7afb3;
+  --accent: #b34a1f;
+  --color: var(--ink);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #cfd5d8;
+  color: var(--ink);
+  font: 17px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.8rem; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 1rem; }
+
+.wrap { width: min(1160px, 100% - 48px); margin: 0 auto; }
+main { padding-bottom: 36px; }
+
+header { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+.brand { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.brand small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.84rem; font-weight: 400; letter-spacing: 0; }
+
+button { border: 0; border-radius: 50px; padding: 18px 24px; background: var(--ink); color: white; box-shadow: 0 4px 0 #7f8a8f; font: inherit; font-size: 1.08rem; font-weight: 700; cursor: pointer; }
+button:hover { background: #2c3439; }
+button:active { transform: translateY(3px); box-shadow: 0 1px 0 #7f8a8f; }
+button:disabled { background: #d3d9db; color: #5b656a; box-shadow: none; transform: none; cursor: default; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.plain, .plain:hover, .plain:active { padding: 4px; background: none; color: var(--ink); box-shadow: none; font-size: 1rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+.how { position: relative; margin-left: auto; }
+.how button, .how button:hover, .how button:active { padding: 8px 18px; background: none; border: 1.5px solid var(--ink); color: var(--ink); box-shadow: none; transform: none; font-size: 0.96rem; font-weight: 500; white-space: nowrap; }
+#how-text { position: absolute; z-index: 1; top: 100%; right: 0; width: min(380px, 100vw - 28px); margin-top: 8px; padding: 22px 24px; border-radius: 16px; background: var(--ink); color: white; box-shadow: 0 18px 50px #15191c59; opacity: 0; visibility: hidden; transition: opacity 0.15s, visibility 0.15s; }
+#how-text::before { content: ""; position: absolute; inset: -10px 0 auto; height: 10px; }
+.how:hover #how-text, .how:focus-within #how-text { opacity: 1; visibility: visible; }
+#how-text h3 { margin-top: 14px; }
+#how-text p { color: #c9d1d4; font-size: 0.95rem; }
+
+.device { display: grid; grid-template-columns: minmax(0, 1fr) 390px; padding: 18px; border-radius: 30px; background: var(--body); box-shadow: inset 0 2px 0 white, 0 2px 0 var(--edge), 0 24px 50px #15191c40; outline: none; }
+
+.viewer { position: relative; display: grid; place-items: center; min-height: min(590px, 100vh - 130px); padding: 22px 22px 54px; border-radius: 18px; background: black; color: white; box-shadow: inset 0 0 0 3px #9aa4a8; overflow: hidden; }
+label.viewer { cursor: pointer; }
+.viewer input { position: absolute; opacity: 0; pointer-events: none; }
+.viewer:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+.viewer > img { position: absolute; inset: 22px 22px 54px; width: calc(100% - 44px); height: calc(100% - 76px); object-fit: contain; }
+.caption { position: absolute; left: 24px; right: 24px; bottom: 17px; color: #b9c2c6; font-size: 0.9rem; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#lens { position: relative; display: grid; place-items: center; width: min(440px, 56vh, 100%); }
+#lens svg { width: 100%; opacity: 0.6; transition: opacity 0.2s; }
+.viewer:hover #lens svg { opacity: 0.78; }
+#lens span { position: absolute; padding: 18px 30px; border-radius: 50px; background: #000c; text-align: center; line-height: 1.35; }
+#lens strong { display: block; font-size: 1.25rem; }
+
+.panel { display: flex; flex-direction: column; gap: 16px; padding: 20px 14px 10px 32px; }
+.lead { color: var(--muted); }
+.panel > button:not(.plain) { margin-bottom: 4px; }
+
+fieldset { display: grid; gap: 11px; border: 0; margin: auto 0 4px; padding: 16px 0 0; }
+legend { padding: 0; margin-bottom: 10px; font-weight: 600; }
+fieldset label { display: flex; align-items: center; gap: 14px; padding: 15px 16px; border-radius: 12px; background: #f8fafa; box-shadow: 0 3px 0 #b4bdc0; font-weight: 600; cursor: pointer; }
+fieldset label:hover { background: white; }
+fieldset label:has(:checked) { transform: translateY(3px); background: var(--ink); color: white; box-shadow: none; }
+fieldset label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+fieldset input { appearance: none; flex: none; width: 18px; height: 18px; margin: 0; border: 2px solid #6b767b; border-radius: 50%; outline: none; }
+fieldset input:checked { border: 5px solid white; background: var(--ink); }
+fieldset:disabled label { opacity: 0.6; pointer-events: none; }
+
+.error { padding: 12px 16px; border-radius: 12px; background: #fbe3df; color: #8e241a; font-weight: 600; }
+
+.verdict { display: flex; align-items: center; gap: 14px; }
+#sign { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--color); color: white; font-size: 1.6rem; font-weight: 700; line-height: 1; }
+#title { color: var(--color); font-size: 1.65rem; overflow-wrap: anywhere; }
+#text { color: var(--ink); font-size: 1.08rem; }
+.note { padding: 15px 17px; border-radius: 12px; border-left: 5px solid var(--color); background: #f8fafa; }
+.note h2 { margin-bottom: 3px; }
+#again { margin-top: auto; }
+
+.refer { --color: #b3261e; }
+.retake { --color: #875600; }
+.no-referral { --color: #1b5a9e; }
+
+form[inert] .panel { opacity: 0.6; }
+form[inert] .viewer::after { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: #ffd9a8; box-shadow: 0 0 22px 5px #ffb46b99; animation: scan 1.5s ease-in-out infinite alternate; }
+
+@keyframes scan {
+  from { top: 4%; }
+  to { top: 92%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  form[inert] .viewer::after { animation: none; }
+}
+
+@media (max-width: 860px) {
+  .wrap { width: calc(100% - 22px); }
+  header { padding: 13px 4px; }
+  h1 { font-size: 1.5rem; }
+  #title { font-size: 1.4rem; }
+  .device { grid-template-columns: minmax(0, 1fr); padding: 11px; border-radius: 24px; }
+  .viewer { min-height: min(330px, 88vw); }
+  #lens { width: 235px; }
+  #lens strong { font-size: 1.08rem; }
+  .panel { padding: 20px 9px 10px; }
+  fieldset { padding-top: 0; }
+}
