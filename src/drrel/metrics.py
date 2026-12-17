@@ -9,19 +9,18 @@ from . import config
 def sigmoid(z):
     return 1.0 / (1.0 + np.exp(-np.asarray(z, dtype=float)))
 
-def threshold_for_sensitivity(y, score, target=None) -> float:
-    target = config.TARGET_SENSITIVITY if target is None else target
+def threshold_for_sensitivity(y, score, target=config.TARGET_SENSITIVITY) -> float:
     pos = np.sort(np.asarray(score, dtype=float)[np.asarray(y) == 1])[::-1]
     if len(pos) == 0:
         return float("nan")
     k = max(1, math.ceil(target * len(pos) - 1e-9))
     return float(pos[k - 1])
 
-def _rate(num, den):
+def ratio(num, den):
     return float(num / den) if den > 0 else float("nan")
 
-def ece(y, prob, bins=None) -> float:
-    bins = bins or config.ECE_BINS
+def ece(y, prob) -> float:
+    bins = config.ECE_BINS
     y = np.asarray(y, dtype=float)
     prob = np.asarray(prob, dtype=float)
     idx = np.minimum((prob * bins).astype(int), bins - 1)
@@ -36,6 +35,16 @@ def auc(y, score) -> float:
     y = np.asarray(y)
     return float(roc_auc_score(y, score)) if len(np.unique(y)) == 2 else float("nan")
 
+def patient_frame(df: pd.DataFrame) -> pd.DataFrame:
+    g = df.groupby("patient_id", sort=False)
+    return pd.DataFrame({
+        "referable": g["referable"].max(),
+        "stdr": g["stdr"].max(),
+        "decision": g["decision"].max(),
+        "prob": g["prob"].max(),
+        "score": g["score"].max(),
+    }).reset_index()
+
 def binary_metrics(y, stdr, decision, prob, score=None) -> dict:
     y = np.asarray(y, dtype=int)
     stdr = np.asarray(stdr, dtype=int)
@@ -47,11 +56,11 @@ def binary_metrics(y, stdr, decision, prob, score=None) -> dict:
     out = {
         "n": len(y),
         "n_pos": int(y.sum()),
-        "se": _rate(tp, tp + fn),
-        "sp": _rate(tn, tn + fp),
-        "ppv": _rate(tp, tp + fp),
-        "npv": _rate(tn, tn + fn),
-        "mr_stdr": _rate(int((~d & (stdr == 1)).sum()), int((stdr == 1).sum())),
+        "se": ratio(tp, tp + fn),
+        "sp": ratio(tn, tn + fp),
+        "ppv": ratio(tp, tp + fp),
+        "npv": ratio(tn, tn + fn),
+        "mr_stdr": ratio(int((~d & (stdr == 1)).sum()), int((stdr == 1).sum())),
         "referral_rate": float(d.mean()) if len(d) else float("nan"),
         "ece": ece(y, prob),
     }
@@ -59,22 +68,11 @@ def binary_metrics(y, stdr, decision, prob, score=None) -> dict:
         out["auc"] = auc(y, score)
     return out
 
-def patient_frame(df: pd.DataFrame) -> pd.DataFrame:
-    g = df.groupby("patient_id", sort=False)
-    return pd.DataFrame({
-        "referable": g["referable"].max(),
-        "stdr": g["stdr"].max(),
-        "decision": g["decision"].max(),
-        "prob": g["prob"].max(),
-        "score": g["score"].max(),
-    }).reset_index()
-
-def evaluate(df: pd.DataFrame, level: str = "image") -> dict:
+def evaluate(df: pd.DataFrame, level: str) -> dict:
     d = patient_frame(df) if level == "patient" else df
     return binary_metrics(d["referable"], d["stdr"], d["decision"], d["prob"], d["score"])
 
-def bootstrap(df: pd.DataFrame, fn, n_boot=None, seed=0, level="image") -> pd.DataFrame:
-    n_boot = n_boot or config.N_BOOTSTRAP
+def bootstrap(df: pd.DataFrame, fn, n_boot, seed, level) -> pd.DataFrame:
     groups = df.groupby("patient_id", sort=False).indices
     blocks = list(groups.values())
     rng = np.random.default_rng(seed)
