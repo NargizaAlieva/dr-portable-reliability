@@ -13,9 +13,9 @@ from drrel.metrics import sigmoid, threshold_for_sensitivity
 from drrel.recalibration import Source
 from drrel.rejection import paired_bootstrap, quality_detection, rejection_table, risk_coverage
 
-def read_predictions(name, column="logit"):
+def read_predictions(name):
     p = pd.read_csv(config.RUNS_DIR / name / "predictions.csv", dtype={"image_id": str, "patient_id": str})
-    return p.set_index(["dataset", "image_id"])[column].rename(name)
+    return p.set_index(["dataset", "image_id"])["logit"].rename(name)
 
 def load_table(runs, quality_run):
     b = labels.load_brset().merge(pd.read_csv(config.SPLITS_DIR / "brset_splits.csv", dtype=str)[["image_id", "split"]], on="image_id")

@@ -10,7 +10,7 @@ import pandas as pd
 
 from drrel import config, labels
 from drrel.metrics import bootstrap, evaluate
-from drrel.recalibration import Source, apply_method, recalibration_runs, summarize
+from drrel.recalibration import Source, recalibration_runs, summarize
 
 def load_scores(runs):
     frames = []
@@ -30,12 +30,6 @@ def load_table(runs):
 
 def part(df, dataset, split):
     return df[(df["dataset"] == dataset) & (df["split"] == split)].copy()
-
-def with_decisions(d, method, source, sample=None):
-    zs = None if sample is None else sample["score"].to_numpy()
-    ys = None if sample is None else sample["referable"].to_numpy(dtype=int)
-    decision, prob, _ = apply_method(method, source, d["score"].to_numpy(), zs, ys)
-    return d.assign(decision=decision, prob=prob)
 
 def main():
     p = argparse.ArgumentParser()
@@ -63,7 +57,7 @@ def main():
 
     tables, fixed = [], []
     for name, d in [("BRSET val", val), ("BRSET test", btest), ("mBRSET test", mtest)]:
-        d = with_decisions(d, "fixed", source)
+        d = d.assign(decision=d["score"] >= source.t_logit, prob=source.prob(d["score"]))
         fixed.append(d[["dataset", "image_id", "patient_id", "icdr", "referable", "stdr", "quality_ok", "score", "prob", "decision"]].assign(set=name))
         for level in ("image", "patient"):
             t = bootstrap(d, evaluate, n_boot=a.boot, seed=a.seed, level=level)

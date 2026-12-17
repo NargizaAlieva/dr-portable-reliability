@@ -160,13 +160,13 @@ def rejection_rules(test, methods, boot, seed):
             row = {"rule": "any rejected -> refer", "method": m, "rate": rate,
                    **patient_any_rule(codes, n, referable, stdr, decision, rej),
                    "missed_share_all_rule": patient_outcome(test, rej)["missed_share"]}
+            rejected_patient = np.bincount(codes, weights=rej.astype(float), minlength=n) > 0
+            positive_patient = np.bincount(codes, weights=(decision & ~rej).astype(float), minlength=n) > 0
+            missed = referable & ~rejected_patient & ~positive_patient
             draws = []
             for _ in range(boot):
-                pick = rng.integers(0, n, n)
-                w = np.bincount(pick, minlength=n)
-                missed = referable & ~(np.bincount(codes, weights=rej.astype(float), minlength=n) > 0) & \
-                    ~(np.bincount(codes, weights=(decision & ~rej).astype(float), minlength=n) > 0)
-                draws.append((w[missed].sum() / max(w[referable].sum(), 1)))
+                w = np.bincount(rng.integers(0, n, n), minlength=n)
+                draws.append(w[missed].sum() / max(w[referable].sum(), 1))
             row["missed_share_ci_low"], row["missed_share_ci_high"] = np.percentile(draws, [2.5, 97.5])
             rows.append(row)
         draws = pd.DataFrame([patient_any_rule(codes, n, referable, stdr, decision, reject_random(len(test), rate, rng))
