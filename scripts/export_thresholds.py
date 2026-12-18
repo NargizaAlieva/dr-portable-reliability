@@ -34,7 +34,9 @@ def main():
     df = load_table(a.runs, a.quality_run)
     val = df[(df["dataset"] == "BRSET") & (df["split"] == "val")]
     pool = df[(df["dataset"] == "mBRSET") & (df["split"] == "pool")]
+    run_info = json.loads((config.RUNS_DIR / a.runs[0] / "run.json").read_text())
     settings = {
+        "model": run_info["model"],
         "runs": a.runs,
         "quality_run": a.quality_run,
         "target_sensitivity": config.TARGET_SENSITIVITY,

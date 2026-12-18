@@ -36,10 +36,11 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--images", type=int, default=100)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--cameras", type=Path, default=CAMERAS_FILE)
     a = p.parse_args()
 
-    saved = saved_scores(json.loads(CAMERAS_FILE.read_text()))
-    screener = Screener()
+    saved = saved_scores(json.loads(a.cameras.read_text()))
+    screener = Screener(a.cameras)
     ok = True
     for dataset in CAMERA_OF_DATASET:
         sample = saved.loc[[dataset]].sample(a.images, random_state=a.seed)
