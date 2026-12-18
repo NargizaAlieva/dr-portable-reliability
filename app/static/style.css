@@ -37,6 +37,12 @@ button:disabled { background: #d3d9db; color: #5b656a; box-shadow: none; transfo
 button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .plain, .plain:hover, .plain:active { padding: 4px; background: none; color: var(--ink); box-shadow: none; font-size: 1rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
+#views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 9px; padding: 4px; border-radius: 14px; background: #cdd4d7; }
+#views button, #views button:active { padding: 10px 4px; border-radius: 10px; background: none; color: var(--ink); box-shadow: none; transform: none; font-size: 1rem; font-weight: 600; }
+#views button:hover { background: #dfe4e6; }
+#views button[aria-pressed=true] { background: white; box-shadow: 0 1px 3px #15191c40; }
+#look-text { margin-top: 10px; color: var(--muted); font-size: 0.96rem; }
+
 .how { position: relative; margin-left: auto; }
 .how button, .how button:hover, .how button:active { padding: 8px 18px; background: none; border: 1.5px solid var(--ink); color: var(--ink); box-shadow: none; transform: none; font-size: 0.96rem; font-weight: 500; white-space: nowrap; }
 #how-text { position: absolute; z-index: 1; top: 100%; right: 0; width: min(380px, 100vw - 28px); margin-top: 8px; padding: 22px 24px; border-radius: 16px; background: var(--ink); color: white; box-shadow: 0 18px 50px #15191c59; opacity: 0; visibility: hidden; transition: opacity 0.15s, visibility 0.15s; }

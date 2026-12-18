@@ -43,9 +43,16 @@ const ERRORS = {
   unknown_camera: "This camera is not supported.",
 };
 
+const VIEWS = {
+  photo: "Choose Outline or Color to see which area influenced the answer most.",
+  outline: "The line shows the area with the strongest influence. This is not an exact map of the disease.",
+  color: "Brighter blue means stronger influence. This is not an exact map of the disease.",
+};
+
 let photo = null;
 let attempt = 1;
 let nextAttempt = 1;
+let maps = null;
 
 function showError(message) {
   $("error").textContent = message;
@@ -94,7 +101,15 @@ function startAttempt(number) {
   $("photo").focus({ preventScroll: true });
 }
 
-function showResult({ reason, problem }) {
+function showView(name) {
+  $("checked").src = name === "photo" ? $("preview").src : `data:image/jpeg;base64,${maps[name]}`;
+  $("checked").alt = name === "photo" ? "Checked photo" : "Checked photo with a map of the model";
+  $("look-text").textContent = VIEWS[name];
+  for (const button of $("views").children) button.setAttribute("aria-pressed", button.dataset.view === name);
+}
+
+function showResult(answer) {
+  const { reason, problem } = answer;
   const result = RESULTS[reason];
   $("result").className = `device ${result.style}`;
   $("sign").textContent = result.sign;
@@ -108,7 +123,9 @@ function showResult({ reason, problem }) {
   $("warning").textContent = result.warning ?? "";
   $("warning").hidden = !result.warning;
   $("again").textContent = isRetake ? "Add the second photo" : "Check another eye";
-  $("checked").src = $("preview").src;
+  maps = answer.maps;
+  $("look").hidden = !maps;
+  showView("photo");
   $("checked-camera").textContent = document.querySelector("input[name=camera]:checked").parentElement.textContent;
   nextAttempt = isRetake ? 2 : 1;
 
@@ -160,6 +177,9 @@ async function loadCameras() {
 
 $("form").addEventListener("submit", checkPhoto);
 $("restart").addEventListener("click", () => startAttempt(1));
+$("views").addEventListener("click", (event) => {
+  if (event.target.dataset.view) showView(event.target.dataset.view);
+});
 $("again").addEventListener("click", () => history.back());
 window.addEventListener("popstate", () => {
   if (!$("result").hidden) startAttempt(nextAttempt);

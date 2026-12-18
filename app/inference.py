@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,13 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from app.decision import Result, Thresholds, decide
+from app.gradcam import draw_maps, ensemble_cam
 from drrel import config
 from drrel.dataset import QUALITY_TARGETS, build_transform
 from drrel.models import build_model
 from drrel.preprocess import load_and_preprocess
 
-MODEL_NAME = "resnet50"
-CAMERAS_FILE = ROOT / "app" / "cameras.json"
+QUALITY_MODEL = "resnet50"
+CAMERAS_FILE = ROOT / "app" / os.environ.get("DRREL_CAMERAS", "cameras.json")
 
 @dataclass(frozen=True)
 class Scores:
@@ -25,13 +27,17 @@ class Scores:
     quality: float
     main_problem: str
 
-def load_model(run, num_outputs):
+def load_model(name, run, num_outputs):
     path = config.RUNS_DIR / run / "model.pt"
     if not path.exists():
         raise FileNotFoundError(f"Model weights not found: {path}")
-    model = build_model(MODEL_NAME, pretrained=False, num_outputs=num_outputs)
+    model = build_model(name, pretrained=False, num_outputs=num_outputs)
     model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     return model.eval()
+
+def model_transform(name):
+    spec = config.MODELS[name]
+    return build_transform(train=False, color=False, mean=spec["mean"], std=spec["std"])
 
 def prepare_image(file):
     buffer = io.BytesIO()
@@ -43,16 +49,16 @@ class Screener:
         settings = json.loads(Path(cameras_file).read_text())
         self.camera_names = {key: c["name"] for key, c in settings["cameras"].items()}
         self.thresholds = {key: Thresholds(c["dr"], c["quality"]) for key, c in settings["cameras"].items()}
-        self.dr_models = [load_model(run, 1) for run in settings["runs"]]
-        self.quality_model = load_model(settings["quality_run"], len(QUALITY_TARGETS))
-        spec = config.MODELS[MODEL_NAME]
-        self.transform = build_transform(train=False, color=False, mean=spec["mean"], std=spec["std"])
+        self.dr_models = [load_model(settings["model"], run, 1) for run in settings["runs"]]
+        self.quality_model = load_model(QUALITY_MODEL, settings["quality_run"], len(QUALITY_TARGETS))
+        self.dr_transform = model_transform(settings["model"])
+        self.quality_transform = model_transform(QUALITY_MODEL)
 
     @torch.inference_mode()
     def score(self, image) -> Scores:
-        x = self.transform(image).unsqueeze(0)
+        x = self.dr_transform(image).unsqueeze(0)
         dr_logits = [model(x).item() for model in self.dr_models]
-        quality_logits = self.quality_model(x)[0]
+        quality_logits = self.quality_model(self.quality_transform(image).unsqueeze(0))[0]
         worst = int(quality_logits.argmax())
         return Scores(
             dr=sum(dr_logits) / len(dr_logits),
@@ -63,3 +69,11 @@ class Screener:
     def screen(self, file, camera, attempt=1) -> tuple[Result, Scores]:
         scores = self.score(prepare_image(file))
         return decide(scores.dr, scores.quality, self.thresholds[camera], attempt), scores
+
+    def explain(self, file):
+        x = self.dr_transform(prepare_image(file)).unsqueeze(0)
+        cam = ensemble_cam(self.dr_models, x)
+        if cam is None:
+            return None
+        file.seek(0)
+        return draw_maps(file, cam)

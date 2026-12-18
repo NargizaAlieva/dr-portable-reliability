@@ -20,7 +20,7 @@
         <h3>Photo quality</h3>
         <p>One model looks for poor focus, poor light, a missing part of the retina and spots.</p>
         <h3>Signs of disease</h3>
-        <p>Five ResNet-50 models score the same photo. Their scores are averaged.</p>
+        <p>Five models score the same photo. Their scores are averaged.</p>
         <h3>Camera threshold</h3>
         <p>The score is compared with a threshold chosen separately for each type of camera.</p>
       </div>
@@ -83,6 +83,15 @@
           <p id="tip"></p>
         </div>
         <p id="warning" class="note" hidden></p>
+        <div id="look" hidden>
+          <h2 id="look-title">Where the model looked</h2>
+          <div id="views" role="group" aria-labelledby="look-title">
+            <button type="button" data-view="photo">Photo</button>
+            <button type="button" data-view="outline">Outline</button>
+            <button type="button" data-view="color">Color</button>
+          </div>
+          <p id="look-text"></p>
+        </div>
         <button id="again" type="button"></button>
       </div>
     </section>

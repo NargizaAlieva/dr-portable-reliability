@@ -1,4 +1,5 @@
 {
+  "model": "resnet50",
   "runs": [
     "resnet50_n100_s0",
     "resnet50_n100_s1",

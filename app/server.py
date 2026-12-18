@@ -1,3 +1,4 @@
+import base64
 import io
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -42,6 +43,12 @@ def screen(
 
     result, scores = screener.screen(io.BytesIO(data), camera, attempt)
     problem = scores.main_problem if result.reason in QUALITY_REASONS else None
-    return {"decision": result.decision, "reason": result.reason, "problem": problem}
+    maps = screener.explain(io.BytesIO(data)) if result.reason == Reason.SIGNS_FOUND else None
+    return {
+        "decision": result.decision,
+        "reason": result.reason,
+        "problem": problem,
+        "maps": {name: base64.b64encode(image).decode() for name, image in maps.items()} if maps else None,
+    }
 
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True))
