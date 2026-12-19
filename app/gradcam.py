@@ -3,11 +3,14 @@ import io
 import numpy as np
 import torch
 from PIL import Image, ImageChops, ImageFilter
+from torchvision.transforms.functional import gaussian_blur
 
 from drrel import config
 from drrel.preprocess import common_mask, fov_box
 
 MAP_SIDE = 900
+BLUR_RADIUS = 12
+SMOOTHING = 12
 MAP_COLOR = (0, 205, 255)
 MAX_OPACITY = 0.55
 MIN_SHOWN = 0.4
@@ -30,7 +33,16 @@ def grad_cam(model, x):
     return (weights * features).sum(dim=1)[0].detach()
 
 def ensemble_cam(models, x):
-    cam = torch.stack([grad_cam(model, x) for model in models]).mean(dim=0)
+    return finish_map(torch.stack([grad_cam(model, x) for model in models]).mean(dim=0))
+
+def blur_map(models, x, blurred):
+    middle = ((x + blurred) / 2).requires_grad_()
+    logit = sum(model(middle).squeeze() for model in models) / len(models)
+    gradient = torch.autograd.grad(logit, middle)[0]
+    effect = (gradient * (x - blurred)).sum(dim=1, keepdim=True)
+    return finish_map(gaussian_blur(effect, kernel_size=6 * SMOOTHING + 1, sigma=SMOOTHING)[0, 0])
+
+def finish_map(cam):
     cam = cam.clamp(min=0).numpy()
     size = config.IMAGE_SIZE
     cam = np.array(Image.fromarray(cam).resize((size, size), Image.BICUBIC)).clip(min=0)

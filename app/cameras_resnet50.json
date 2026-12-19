@@ -1,0 +1,25 @@
+{
+  "model": "resnet50",
+  "runs": [
+    "resnet50_n100_s0",
+    "resnet50_n100_s1",
+    "resnet50_n100_s2",
+    "resnet50_n100_s3",
+    "resnet50_n100_s4"
+  ],
+  "quality_run": "quality_resnet50_n100_s0",
+  "target_sensitivity": 0.9,
+  "portable_retake_rate": 0.1,
+  "cameras": {
+    "tabletop": {
+      "name": "Tabletop camera",
+      "dr": 0.24113770000000004,
+      "quality": -0.09094238
+    },
+    "portable": {
+      "name": "Portable camera",
+      "dr": -3.9234375,
+      "quality": 4.1953125
+    }
+  }
+}
