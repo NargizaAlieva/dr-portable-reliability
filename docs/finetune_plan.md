@@ -55,4 +55,22 @@ Fine-tuning is considered better than the threshold if, at the patient level and
 
 ## Chosen settings
 
-(to be filled in after the development stage)
+Written on 23 December 2026, after the development stage and before the test run.
+
+- Learning rate 1e-5, 50 optimizer steps.
+
+Median image-level AUC on the pool patients outside the sample:
+
+| Learning rate | Steps | about 50 images | about 200 images |
+|---|---|---|---|
+| no fine-tuning (one model) | - | 0.878 | 0.880 |
+| 1e-5 | 50 | 0.862 | 0.874 |
+| 1e-5 | 150 | 0.853 | 0.865 |
+| 3e-5 | 50 | 0.833 | 0.855 |
+| 3e-5 | 150 | 0.830 | 0.845 |
+
+The chosen setting had the highest AUC at both sizes, and the difference from the next one was larger than 0.005. One of the three samples of about 50 images had fewer than two patients with referable DR, so the first column is based on two repetitions.
+
+No setting improved the AUC of the base model on the pool. In these repetitions, the specificity at the 90% target was also lower after fine-tuning than with a new threshold. The test run is still done once as planned, and its result is reported whatever it is.
+
+One correction was made to the code before the test run. The summary left out samples with fewer than two patients with referable DR. They are now counted as failures in the share of successful repetitions, as this plan states.

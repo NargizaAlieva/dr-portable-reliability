@@ -30,10 +30,12 @@ def rows_for(method, target, info, metrics):
     return [{**info, "method": method, "target": target, "level": level, **m} for level, m in metrics.items()]
 
 def summary(runs):
-    runs = runs[~runs["fallback"]].assign(success=lambda d: d["se"] >= config.TARGET_SENSITIVITY)
+    repeats = runs.groupby("size")["repeat"].nunique()
+    runs = runs[~runs["fallback"].astype(bool)].assign(success=lambda d: d["se"] >= config.TARGET_SENSITIVITY)
     keys = ["target", "level", "size", "method"]
-    table = runs.groupby(keys).agg(repeats=("se", "size"), S=("success", "mean"), se=("se", "median"), sp=("sp", "median"),
+    table = runs.groupby(keys).agg(repeats=("se", "size"), S=("success", "sum"), se=("se", "median"), sp=("sp", "median"),
                                    mr_stdr=("mr_stdr", "median"), referred=("referral_rate", "median"), auc=("auc", "median"))
+    table["S"] = table["S"] / repeats.reindex(table.index.get_level_values("size")).to_numpy()
     wide = runs.pivot_table(index=["target", "level", "size", "repeat"], columns="method", values="sp")
     diffs = []
     for other in ("threshold_single", "threshold_ensemble"):
